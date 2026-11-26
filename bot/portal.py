@@ -48,14 +48,28 @@ class PlaywrightPortal:
         self._bot = AISBrowser(self._page, schedule_id)
 
     def open_login(self):
+        """True when the portal session is already in, or the form login landed."""
         if self.session_started():
-            return
-        if self._context is not None:
-            self._context.clear_cookies()
+            return True
         load_env()
-        self._bot.open_login(os.environ.get('VISA_EMAIL', ''), os.environ.get('VISA_PASSWORD', ''))
+        email = (os.environ.get('VISA_EMAIL') or '').strip()
+        password = (os.environ.get('VISA_PASSWORD') or '').strip()
+        if email and password and self._context is not None:
+            try:
+                self._context.clear_cookies()
+            except Exception:
+                return False
+        try:
+            ok = bool(self._bot.open_login(email, password))
+        except Exception:
+            return False
         if self.session_started():
-            self._save_state()
+            try:
+                self._save_state()
+            except Exception:
+                return ok
+            return True
+        return ok
 
     def account_locked(self):
         return bool(self._bot is not None and self._bot.account_locked())

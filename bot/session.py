@@ -140,12 +140,15 @@ class DateConsultation:
     def _worker(self, row, gateway):
         try:
             gateway.open(row['schedule_id'])
-            gateway.open_login()
         except Exception:
             self._set(status='error', message='No se pudo abrir el navegador.', dates=[])
             self._close(gateway)
             self._opened.set()
             return
+        try:
+            gateway.open_login()
+        except Exception:
+            pass
         locked = getattr(gateway, 'account_locked', None)
         blocked = False
         if callable(locked):

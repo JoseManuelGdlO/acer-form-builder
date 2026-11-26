@@ -23,10 +23,11 @@ def person(**overrides):
 
 
 class FakePortal:
-    def __init__(self, days=(), error=None, fail_open=False):
+    def __init__(self, days=(), error=None, fail_open=False, fail_login=False):
         self.days = list(days)
         self.error = error
         self.fail_open = fail_open
+        self.fail_login = fail_login
         self.closed = False
         self.location = None
         self.schedule_id = None
@@ -41,6 +42,9 @@ class FakePortal:
     def open_login(self):
         self.login_opened = True
         self.login_count += 1
+        if self.fail_login:
+            raise RuntimeError('login')
+        return False
 
     def read_visible_days(self, location, **_window):
         self.location = location
@@ -160,6 +164,16 @@ def test_portal_failure_does_not_confirm(tmp_path):
     assert retried['dates'] == ['2026-11-15']
     assert portal.login_count == 1
     assert portal.closed is False
+
+
+def test_login_failure_keeps_the_browser_open(tmp_path):
+    saved = ready_store(tmp_path)
+    portal = FakePortal(fail_login=True)
+    consultation = DateConsultation(saved, lambda: portal)
+    waiting = consultation.start('persona-001')
+    assert waiting['status'] == 'waiting_for_login'
+    assert portal.closed is False
+    assert portal.login_count == 1
 
 
 def test_browser_open_failure(tmp_path):

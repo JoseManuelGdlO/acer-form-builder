@@ -167,7 +167,7 @@ def test_login_counts_when_the_form_is_gone():
 
 
 class _FillPage:
-    def __init__(self, email_field=True, ready=True, stuck=False, check_sticks=True):
+    def __init__(self, email_field=True, ready=True, stuck=False, check_sticks=True, token=True, break_type=False):
         self.fills = []
         self.typed = {}
         self.values = {}
@@ -175,6 +175,8 @@ class _FillPage:
         self.ready = ready
         self.stuck = stuck
         self.check_sticks = check_sticks
+        self.token = token
+        self.break_type = break_type
         self.commits = 0
         self.notice = ''
         self.dialog = False
@@ -210,7 +212,12 @@ class _FillPage:
 
     def locator(self, selector):
         page = self
-        present = self.email_field if selector == '#user_email' else True
+        if 'authenticity_token' in selector or 'csrf-token' in selector:
+            present = page.token
+        elif selector == '#user_email':
+            present = self.email_field
+        else:
+            present = True
         if selector == 'label':
             present = True
 
@@ -250,6 +257,8 @@ class _FillPage:
                     page.values[selector] = ''
 
             def wait_for(self, state=None, timeout=None):
+                if ('authenticity_token' in selector or 'csrf-token' in selector) and not page.token:
+                    raise TimeoutError('token')
                 if 'swal2' in selector and not page.dialog and state != 'hidden':
                     raise TimeoutError('modal')
                 return None
@@ -258,6 +267,8 @@ class _FillPage:
                 return 'swal2' in selector and page.dialog
 
             def press_sequentially(self, value, delay=0):
+                if page.break_type:
+                    raise RuntimeError('detached')
                 page.fills.append(selector)
                 page.typed[selector] = (value, delay)
                 page.values[selector] = value
@@ -287,14 +298,37 @@ class _FillPage:
 
 def test_open_login_skips_fill_without_credentials():
     page = _FillPage()
-    AISBrowser(page, '123456').open_login()
+    assert AISBrowser(page, '123456').open_login() is False
     assert page.fills == []
     assert page.gone.endswith('/users/sign_in')
 
 
+def test_open_login_returns_false_when_the_token_is_missing():
+    page = _FillPage(token=False)
+    assert AISBrowser(page, '123456').open_login('a@b.c', 'secret') is False
+    assert page.fills == []
+    assert page.commits == 0
+
+
+def test_open_login_returns_false_when_typing_fails():
+    page = _FillPage(break_type=True)
+    assert AISBrowser(page, '123456').open_login('a@b.c', 'secret') is False
+    assert page.commits == 0
+
+
+def test_open_login_returns_false_when_navigation_fails():
+    page = _FillPage()
+
+    def goto(url, wait_until):
+        raise RuntimeError('net')
+
+    page.goto = goto
+    assert AISBrowser(page, '123456').open_login('a@b.c', 'secret') is False
+
+
 def test_open_login_fills_when_credentials_are_passed():
     page = _FillPage()
-    AISBrowser(page, '123456').open_login('a@b.c', 'secret')
+    assert AISBrowser(page, '123456').open_login('a@b.c', 'secret') is True
     assert page.fills == [
         'scroll', '#user_email', '#user_password',
         '.iCheck-helper, .icheckbox', 'input[name="commit"]',
@@ -329,9 +363,39 @@ def test_open_login_clears_cookies_when_not_signed_in(monkeypatch):
     portal._bot = AISBrowser(_FillPage(), '123456')
     monkeypatch.setenv('VISA_EMAIL', 'a@b.c')
     monkeypatch.setenv('VISA_PASSWORD', 'secret')
-    portal.open_login()
+    assert portal.open_login() is True
     assert cleared == [True]
     assert portal._bot.page.commits == 1
+
+
+def test_open_login_returns_false_when_credentials_are_missing(monkeypatch):
+    monkeypatch.setattr('portal.load_env', lambda path=None: None)
+    monkeypatch.delenv('VISA_EMAIL', raising=False)
+    monkeypatch.delenv('VISA_PASSWORD', raising=False)
+    cleared = []
+    portal = PlaywrightPortal()
+    portal._context = type('Ctx', (), {'clear_cookies': lambda *a: cleared.append(True)})()
+    portal._page = _LoginPage('https://ais.usvisa-info.com/es-mx/niv/users/sign_in', email=1)
+    portal._bot = AISBrowser(_FillPage(), '123456')
+    assert portal.open_login() is False
+    assert cleared == []
+    assert portal._bot.page.commits == 0
+    assert portal._bot.page.gone.endswith('/users/sign_in')
+
+
+def test_open_login_returns_false_when_the_form_crashes(monkeypatch):
+    monkeypatch.setenv('VISA_EMAIL', 'a@b.c')
+    monkeypatch.setenv('VISA_PASSWORD', 'secret')
+    portal = PlaywrightPortal()
+    portal._context = type('Ctx', (), {'clear_cookies': lambda *a: None})()
+    portal._page = _LoginPage('https://ais.usvisa-info.com/es-mx/niv/users/sign_in', email=1)
+
+    class Boom:
+        def open_login(self, email, password):
+            raise RuntimeError('dom')
+
+    portal._bot = Boom()
+    assert portal.open_login() is False
 
 
 def test_open_login_keeps_cookies_when_already_signed_in():
@@ -340,7 +404,7 @@ def test_open_login_keeps_cookies_when_already_signed_in():
     portal._context = type('Ctx', (), {'clear_cookies': lambda *a: cleared.append(True)})()
     portal._page = _LoginPage('https://ais.usvisa-info.com/es-mx/niv/groups', email=0)
     portal._bot = AISBrowser(_FillPage(), '123456')
-    portal.open_login()
+    assert portal.open_login() is True
     assert cleared == []
     assert portal._bot.page.commits == 0
 
@@ -453,10 +517,69 @@ def test_opens_datepicker_from_date_label():
     assert page.clicks[0] == 'label[for="appointments_consulate_appointment_date"]'
 
 
+def test_open_datepicker_fails_when_no_control_is_there():
+    class Page:
+        def locator(self, selector):
+            class Loc:
+                def count(self):
+                    return 0
+
+                def click(self):
+                    raise AssertionError(selector)
+
+                def filter(self, has_text=None):
+                    return self
+
+                @property
+                def first(self):
+                    return self
+
+            return Loc()
+
+        def wait_for_timeout(self, ms):
+            return None
+
+    with pytest.raises(PortalChanged, match='datepicker'):
+        AISBrowser(Page(), '123456')._open_datepicker()
+
+
+def test_open_datepicker_fails_when_the_click_misses():
+    class Page:
+        def locator(self, selector):
+            class Loc:
+                def count(self):
+                    return 1
+
+                def click(self):
+                    raise RuntimeError('detached')
+
+                def wait_for(self, state=None, timeout=None):
+                    return None
+
+                def filter(self, has_text=None):
+                    return self
+
+                def evaluate(self, script):
+                    return None
+
+                @property
+                def first(self):
+                    return self
+
+            return Loc()
+
+        def wait_for_timeout(self, ms):
+            return None
+
+    with pytest.raises(PortalChanged, match='datepicker'):
+        AISBrowser(Page(), '123456')._open_datepicker()
+
+
 class _LocationPage:
-    def __init__(self, enabled=True):
+    def __init__(self, enabled=True, explode=False):
         self.selected = None
         self.enabled = enabled
+        self.explode = explode
         self.waits = 0
 
     def locator(self, selector):
@@ -464,6 +587,8 @@ class _LocationPage:
 
         class Loc:
             def select_option(self, value):
+                if page.explode:
+                    raise RuntimeError('missing')
                 page.selected = value
 
             def count(self):
@@ -504,11 +629,18 @@ def test_select_location_stops_when_date_stays_disabled():
     assert page.waits == 20
 
 
+def test_select_location_reports_a_missing_facility():
+    page = _LocationPage(explode=True)
+    with pytest.raises(PortalChanged, match='location'):
+        AISBrowser(page, '123456').select_location('Tijuana')
+
+
 class _SlotPage:
-    def __init__(self, asc_enabled=True, times=('08:00',)):
+    def __init__(self, asc_enabled=True, times=('08:00',), fail=None):
         self.actions = []
         self.asc_enabled = asc_enabled
         self.times = times
+        self.fail = fail
         self.selected = {}
 
     def locator(self, selector):
@@ -537,6 +669,8 @@ class _SlotPage:
                 return None
 
             def select_option(self, value):
+                if page.fail == selector:
+                    raise RuntimeError('gone')
                 page.selected[selector] = value
                 page.actions.append(selector)
 
@@ -578,6 +712,16 @@ def test_complete_in_range_picks_time_asc_and_submit(monkeypatch):
     assert page.selected['#appointments_consulate_appointment_time'] == '08:00'
     assert page.selected['#appointments_asc_appointment_facility_id'] == '76'
     assert '#appointments_submit' in page.actions
+
+
+def test_complete_in_range_reports_a_missing_time(monkeypatch):
+    page = _SlotPage(fail='#appointments_consulate_appointment_time')
+    bot = AISBrowser(page, '123456')
+    monkeypatch.setattr(bot, 'select_location', lambda loc: ('65', '76'))
+    monkeypatch.setattr(bot, 'pick_day_in_range', lambda *a, **k: [date(2026, 12, 1)])
+    with pytest.raises(PortalChanged, match='time'):
+        bot.complete_in_range('Ciudad Juarez', date(2026, 11, 1), date(2026, 12, 31))
+    assert '#appointments_submit' not in page.actions
 
 
 def test_complete_in_range_skips_disabled_asc_and_stops_without_days(monkeypatch):
