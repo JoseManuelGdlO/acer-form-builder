@@ -27,6 +27,8 @@ Thumbs.db
 # Temporary files
 *.tmp
 .cache/
+__pycache__/
+*.pyc
 
 # Uploads (product images, etc.) - en servidor con Docker se usa volumen ./uploads
 uploads/
