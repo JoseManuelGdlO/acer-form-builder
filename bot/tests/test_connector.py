@@ -436,6 +436,32 @@ def test_login_stops_when_the_account_is_locked():
     assert AISBrowser(page, '123456').account_locked() is True
 
 
+def test_account_locked_detects_spanish_notice():
+    page = _FillPage()
+    page.notice = 'Tu cuenta ha sido bloqueada hasta el 06 de noviembre.'
+    assert AISBrowser(page, '123456').account_locked() is True
+
+
+def test_account_locked_returns_false_when_the_page_cannot_be_read():
+    class Boom:
+        def locator(self, selector):
+            raise RuntimeError('dom')
+
+    assert AISBrowser(Boom(), '123456').account_locked() is False
+
+
+def test_open_login_returns_false_when_the_page_state_cannot_be_read():
+    page = _FillPage()
+    bot = AISBrowser(page, '123456')
+
+    def boom():
+        raise RuntimeError('dom')
+
+    bot._wall_up = boom
+    assert bot.open_login('a@b.c', 'secret') is False
+    assert page.commits == 0
+
+
 def test_closes_extra_privacy_tab():
     page = _FillPage(stuck=True)
     extra = type('Tab', (), {'closed': False})()
@@ -732,6 +758,19 @@ def test_complete_in_range_skips_disabled_asc_and_stops_without_days(monkeypatch
     assert bot.complete_in_range('Ciudad Juarez', date(2026, 11, 1), date(2026, 12, 31)) == []
     assert '#appointments_submit' not in page.actions
     assert '#appointments_asc_appointment_facility_id' not in page.selected
+
+
+def test_complete_in_range_wraps_unexpected_page_errors(monkeypatch):
+    page = _SlotPage()
+    bot = AISBrowser(page, '123456')
+
+    def boom(_location):
+        raise RuntimeError('dom')
+
+    monkeypatch.setattr(bot, 'select_location', boom)
+    with pytest.raises(PortalChanged, match='schedule'):
+        bot.complete_in_range('Ciudad Juarez', date(2026, 11, 1), date(2026, 12, 31))
+    assert '#appointments_submit' not in page.actions
 
 
 class _CapBot:

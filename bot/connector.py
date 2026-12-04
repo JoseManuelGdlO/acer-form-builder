@@ -67,16 +67,16 @@ class AISBrowser:
             token.first.wait_for(state='attached')
             if not token.count():
                 return False
+            if not self._fill_login(email, password) or not self._click_enter():
+                return False
+            if self._wall_up():
+                try:
+                    self._dismiss_signin_wall()
+                except Exception:
+                    return False
+            return self._login_landed()
         except Exception:
             return False
-        if not self._fill_login(email, password) or not self._click_enter():
-            return False
-        if self._wall_up():
-            try:
-                self._dismiss_signin_wall()
-            except Exception:
-                return False
-        return self._login_landed()
 
     def _login_landed(self):
         try:
@@ -152,14 +152,14 @@ class AISBrowser:
         return bool(self.page.locator('.swal2-container, .swal2-confirm').count())
 
     def account_locked(self):
-        notice = self.page.locator('body, .alert, .notice, #flash_notice, .swal2-html-container')
-        if not notice.count():
-            return False
         try:
+            notice = self.page.locator('body')
+            if not notice.count():
+                return False
             text = notice.first.inner_text() or ''
         except Exception:
             return False
-        return bool(re.search(r'account is locked|cuenta.{0,40}bloqueada', text, re.I))
+        return bool(re.search(r'account is locked|cuenta.{0,40}bloquead[oa]', text, re.I))
 
     def _dismiss_signin_wall(self):
         self._close_extra_pages()
@@ -252,14 +252,19 @@ class AISBrowser:
         return consulate, asc
 
     def complete_in_range(self, location, earliest, latest, current=None):
-        self.select_location(location)
-        days = self.pick_day_in_range(earliest, latest, current)
-        if not days:
-            return []
-        self._pick_first_time()
-        self._select_asc_if_needed(location)
-        self._click_schedule()
-        return days
+        try:
+            self.select_location(location)
+            days = self.pick_day_in_range(earliest, latest, current)
+            if not days:
+                return []
+            self._pick_first_time()
+            self._select_asc_if_needed(location)
+            self._click_schedule()
+            return days
+        except (PortalChanged, ValueError):
+            raise
+        except Exception as exc:
+            raise PortalChanged('schedule') from exc
 
     def _see(self, loc):
         target = loc.first if hasattr(loc, 'first') else loc
