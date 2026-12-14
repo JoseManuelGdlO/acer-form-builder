@@ -527,8 +527,7 @@
                     "type": "string"
                   },
                   "postalCode": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                   },
                   "birthDate": {
                     "type": "string",
@@ -954,8 +953,7 @@
                     "type": "string"
                   },
                   "postalCode": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                   },
                   "birthDate": {
                     "type": "string",
@@ -5351,7 +5349,7 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "integer"
+                    "type": "string"
                   },
                   "address": {
                     "type": "integer"
@@ -5472,6 +5470,9 @@
                 "type": "object",
                 "properties": {
                   "clientId": {
+                    "type": "string"
+                  },
+                  "proposalTemplateId": {
                     "type": "string"
                   },
                   "title": {
@@ -5960,6 +5961,301 @@
         }
       }
     },
+    "/api/quote-proposal-templates": {
+      "get": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "get__api_quote_proposal_templates",
+        "summary": "GET /api/quote-proposal-templates",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "post__api_quote_proposal_templates",
+        "summary": "POST /api/quote-proposal-templates",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "serviceType": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request (validation errors)"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/quote-proposal-templates/{id}/pdf": {
+      "get": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "get__api_quote_proposal_templates__id__pdf",
+        "summary": "GET /api/quote-proposal-templates/{id}/pdf",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID: id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/quote-proposal-templates/{id}": {
+      "get": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "get__api_quote_proposal_templates__id_",
+        "summary": "GET /api/quote-proposal-templates/{id}",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID: id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "put__api_quote_proposal_templates__id_",
+        "summary": "PUT /api/quote-proposal-templates/{id}",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID: id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "serviceType": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request (validation errors)"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "delete__api_quote_proposal_templates__id_",
+        "summary": "DELETE /api/quote-proposal-templates/{id}",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID: id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/quote-proposal-templates/{id}/clone": {
+      "post": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "post__api_quote_proposal_templates__id__clone",
+        "summary": "POST /api/quote-proposal-templates/{id}/clone",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID: id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/quote-proposal-templates/{id}/blocks/{blockId}/image": {
+      "post": {
+        "tags": [
+          "quote-proposal-templates"
+        ],
+        "operationId": "post__api_quote_proposal_templates__id__blocks__blockId__image",
+        "summary": "POST /api/quote-proposal-templates/{id}/blocks/{blockId}/image",
+        "description": "Endpoint generado automaticamente desde rutas de Express. Requiere autenticacion.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID: id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blockId",
+            "in": "path",
+            "required": true,
+            "description": "ID: blockId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
     "/api/categories": {
       "get": {
         "tags": [
@@ -6188,7 +6484,7 @@
                 "type": "object",
                 "properties": {
                   "type": {
-                    "type": "object"
+                    "type": "string"
                   },
                   "message": {
                     "type": "array"

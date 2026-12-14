@@ -57,4 +57,10 @@ export const config = {
   uploadsDir: process.env.UPLOADS_DIR || 'uploads',
   /** Limite maximo (MB) para plantilla PDF de formularios */
   pdfTemplateMaxMb: parseInt(process.env.PDF_TEMPLATE_MAX_MB || '25', 10),
+  /** Bridge de asistentes-openai. Solo lo usa POST /api/messages/send-and-add-to-chat. */
+  bridge: {
+    apiToken: (process.env.BRIDGE_API_TOKEN || '').trim(),
+    baseUrl: (process.env.ASISTENTES_OPENAI_BASE_URL || '').trim().replace(/\/+$/, ''),
+    phoneNumberId: (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim(),
+  },
 };

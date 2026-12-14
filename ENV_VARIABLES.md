@@ -74,7 +74,17 @@ INSERT INTO whatsapp_integrations (
 
 Tras ejecutar la migración que crea la tabla (`npm run migrate` o el comando que uséis en el backend), cada compañía que deba enviar WhatsApp necesita al menos un `INSERT` como el anterior.
 
-Las variables `WHATSAPP_*` en Docker Compose pueden quedar por compatibilidad con otros procesos, pero **el código de envío del portal ya no las lee** para ese flujo.
+Las variables `WHATSAPP_*` en Docker Compose pueden quedar por compatibilidad con otros procesos, pero **el código de envío del portal ya no las lee** para ese flujo. `POST /api/messages/send-and-add-to-chat` sí lee `WHATSAPP_PHONE_NUMBER_ID` (ver bridge más abajo). El portal no usa `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_API_URL` ni `WHATSAPP_VERSION`.
+
+### Bridge de WhatsApp (`POST /api/messages/send-and-add-to-chat`)
+
+n8n sigue llamando este endpoint con JWT y `{ "phone", "mensaje" }`. El backend no llama a Graph ni lee `whatsapp_integrations` en este handler: reenvía el texto a asistentes-openai.
+
+- `BRIDGE_API_TOKEN`: token Bearer del bridge. No es el JWT de n8n ni `WHATSAPP_ACCESS_TOKEN`.
+- `ASISTENTES_OPENAI_BASE_URL`: URL base de asistentes-openai, sin barra final. Ejemplo local: `http://localhost:3000`. No reutilizar `WHATSAPP_API_URL`.
+- `WHATSAPP_PHONE_NUMBER_ID`: ya existente. Se envía como `phoneNumberId` en el body del bridge. No crear otra variable con ese nombre.
+
+Si falta alguna de las tres, el endpoint responde `500` con código `BRIDGE_CONFIG_MISSING` y no escribe en la base. El POST va a `{ASISTENTES_OPENAI_BASE_URL}/api/whatsapp/send`.
 
 ### Integración de chat (`/api/addChat`) con n8n u otros clientes
 - Las rutas `POST /api/addChat`, `PATCH /api/addChat/:id` y `PATCH /api/addChat/:phone/baja` requieren **`Authorization: Bearer <JWT>`** igual que el resto de la API autenticada.
@@ -116,6 +126,11 @@ CORS_ORIGIN=http://localhost:80
 
 # Frontend API URL
 VITE_API_URL=http://localhost:3001/api
+
+# Bridge de send-and-add-to-chat (asistentes-openai)
+BRIDGE_API_TOKEN=token-del-bridge
+ASISTENTES_OPENAI_BASE_URL=http://localhost:3000
+WHATSAPP_PHONE_NUMBER_ID=123456789012345
 ```
 
 ## Uso en Easypanel

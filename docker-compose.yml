@@ -34,6 +34,8 @@ services:
       - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN}
       - WHATSAPP_VERSION=${WHATSAPP_VERSION}
+      - BRIDGE_API_TOKEN=${BRIDGE_API_TOKEN}
+      - ASISTENTES_OPENAI_BASE_URL=${ASISTENTES_OPENAI_BASE_URL}
     restart: unless-stopped
     healthcheck:
       # Uses same port as the Node process (EasyPanel may override PORT)
