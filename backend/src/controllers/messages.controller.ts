@@ -150,6 +150,7 @@ export const sendAndAddToChat = [
 
       const phone = req.body.phone as string;
       const mensaje = req.body.mensaje as string;
+      const messageId = req.body.messageId;
 
       const phoneDigits = normalizePhoneDigits(phone);
       const matchedClients = await findPrimaryClientsMatchingPhoneDigits(companyId, phoneDigits);
@@ -170,11 +171,19 @@ export const sendAndAddToChat = [
         return;
       }
 
-      const bridgeBody = {
+      const bridgeBody: {
+        phoneNumberId: string;
+        to: string;
+        text: string;
+        messageId?: string;
+      } = {
         phoneNumberId,
         to: phone,
         text: mensaje,
       };
+      if (typeof messageId === 'string' && messageId !== '') {
+        bridgeBody.messageId = messageId;
+      }
 
       let bridgeResponse: globalThis.Response;
       try {
