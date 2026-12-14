@@ -5,8 +5,26 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { createCompanyNotification } from './notifications.controller';
 import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import { logger } from '../utils/logger';
 
 const normalizePhone = (phone: string): string => phone.replace(/\D/g, '');
+
+function chatLog(level: 'info' | 'warn' | 'error', step: string, fields: Record<string, unknown>): void {
+  const parts = Object.entries(fields).map(([key, value]) => `${key}=${value ?? ''}`);
+  logger[level](`addChat ${step} ${parts.join(' ')}`);
+}
+
+async function findPrimaryClientsByPhoneDigits(companyId: string, phoneDigits: string): Promise<Client[]> {
+  if (!phoneDigits) return [];
+  const candidates = await Client.findAll({
+    where: { parentClientId: null, companyId },
+    attributes: ['id', 'name', 'phone', 'companyId'],
+  });
+  return candidates.filter((client) => {
+    const clientPhone = typeof client.phone === 'string' ? client.phone : '';
+    return clientPhone ? normalizePhone(clientPhone) === phoneDigits : false;
+  });
+}
 
 const addConv = [
   body('phone').notEmpty().withMessage('phone is required').trim(),
@@ -39,51 +57,115 @@ const addConv = [
         from,
       });
 
-      if (from === 'usuario') {
-        const incomingPhone = typeof phone === 'string' ? phone.trim() : '';
-        const incomingPhoneNormalized = normalizePhone(incomingPhone);
-        if (incomingPhoneNormalized) {
-          const candidateClients = await Client.findAll({
-            where: {
-              parentClientId: null,
-              companyId,
-            },
-            attributes: ['id', 'name', 'phone', 'companyId'],
-          });
+      const incomingPhone = typeof phone === 'string' ? phone.trim() : '';
+      const phoneDigits = normalizePhone(incomingPhone);
+      let clientId: string | null = null;
+      let clientCreated = false;
+      let linkedClient: Client | null = null;
+      let matched: Client[] = [];
 
-          const matchedClients = candidateClients.filter((client) => {
-            const clientPhone = typeof client.phone === 'string' ? client.phone.trim() : '';
-            if (!clientPhone) return false;
-            return normalizePhone(clientPhone) === incomingPhoneNormalized;
+      if (!phoneDigits) {
+        chatLog('error', 'find_client', {
+          companyId,
+          phone: incomingPhone,
+          error: 'phone has no digits',
+        });
+      } else {
+        try {
+          matched = await findPrimaryClientsByPhoneDigits(companyId, phoneDigits);
+        } catch (findError) {
+          const findErr = findError as Error;
+          chatLog('error', 'find_client', {
+            companyId,
+            phone: incomingPhone,
+            error: findErr.message,
           });
-
-          await Promise.all(
-            matchedClients.map((client) =>
-              createCompanyNotification({
-                companyId: client.companyId,
-                type: 'whatsapp_reply',
-                title: 'Nueva respuesta por WhatsApp',
-                message: `${client.name} respondió por WhatsApp.`,
-                actionUrl: `/?view=clients&clientId=${encodeURIComponent(client.id)}`,
-                data: {
-                  type: 'whatsapp_reply',
-                  clientId: client.id,
-                  clientName: client.name,
-                  phone: incomingPhone,
-                },
-                audienceRoles: ['super_admin', 'reviewer'],
-              }).catch((notificationError) => {
-                console.error('Failed to create WhatsApp reply notification:', notificationError);
-              })
-            )
-          );
+          throw findError;
         }
+
+        if (matched.length > 1) {
+          chatLog('warn', 'find_client', {
+            companyId,
+            phone: incomingPhone,
+            clientId: matched[0].id,
+            error: `multiple holders: ${matched.map((client) => client.id).join(',')}`,
+          });
+        }
+
+        linkedClient = matched[0] ?? null;
+        if (!linkedClient) {
+          try {
+            linkedClient = await Client.create({
+              name: `WhatsApp ${phoneDigits}`,
+              phone: incomingPhone,
+              companyId,
+              status: 'pending',
+              ...(req.user?.id ? { assignedUserId: req.user.id } : {}),
+            });
+            clientCreated = true;
+          } catch (createError) {
+            const createErr = createError as Error;
+            chatLog('error', 'create_client', {
+              companyId,
+              phone: incomingPhone,
+              error: createErr.message,
+            });
+            throw createError;
+          }
+        }
+
+        clientId = linkedClient.id;
+        chatLog('info', 'link_client', {
+          companyId,
+          phone: incomingPhone,
+          clientId,
+          clientCreated,
+        });
       }
 
-      res.status(201).json(record);
+      if (from === 'usuario' && linkedClient) {
+        const notifyTargets = matched.length ? matched : [linkedClient];
+        await Promise.all(
+          notifyTargets.map((client) =>
+            createCompanyNotification({
+              companyId: client.companyId,
+              type: 'whatsapp_reply',
+              title: 'Nueva respuesta por WhatsApp',
+              message: `${client.name} respondió por WhatsApp.`,
+              actionUrl: `/?view=clients&clientId=${encodeURIComponent(client.id)}`,
+              data: {
+                type: 'whatsapp_reply',
+                clientId: client.id,
+                clientName: client.name,
+                phone: incomingPhone,
+              },
+              audienceRoles: ['super_admin', 'reviewer'],
+            }).catch((notificationError) => {
+              const noteErr = notificationError as Error;
+              chatLog('error', 'notify', {
+                companyId,
+                phone: incomingPhone,
+                clientId: client.id,
+                error: noteErr.message,
+              });
+            })
+          )
+        );
+      }
+
+      res.status(201).json({
+        ...record.get({ plain: true }),
+        clientId,
+        clientCreated,
+      });
     } catch (error: unknown) {
+      const err = error as Error & { name?: string; code?: string; original?: { code?: string } };
+      chatLog('error', 'addConv', {
+        companyId: req.user?.companyId,
+        phone: req.body?.phone,
+        error: err.message,
+      });
       console.error('addConv error:', error);
-      const err = error as { name?: string; code?: string; original?: { code?: string } };
       const isConnectionError =
         err?.name === 'SequelizeConnectionRefusedError' ||
         err?.code === 'ECONNREFUSED' ||
@@ -237,18 +319,28 @@ export const getClientConversations = async (
       return;
     }
 
-    if (!client.phone) {
+    const clientDigits = client.phone ? normalizePhone(client.phone) : '';
+    if (!clientDigits) {
       res.json([]);
       return;
     }
 
+    // shortcut: filtra en memoria por dígitos; indexar teléfono normalizado si el volumen crece
     const conversations = await Conversations.findAll({
-      where: { phone: client.phone, companyId },
+      where: { companyId },
       order: [['created_at', 'ASC']],
     });
 
-    res.json(conversations);
+    res.json(
+      conversations.filter((row) => normalizePhone(row.phone || '') === clientDigits)
+    );
   } catch (error) {
+    const err = error as Error;
+    chatLog('error', 'list_client_chat', {
+      companyId: req.user?.companyId,
+      clientId: req.params.clientId,
+      error: err.message,
+    });
     console.error('Get client conversations error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
