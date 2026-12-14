@@ -8,6 +8,7 @@ export const useProductStore = () => {
 
   const mapProduct = (p: any): Product => ({
     id: p.id,
+    parentProductId: p.parentProductId ?? p.parent_product_id ?? null,
     title: p.title,
     description: p.description ?? null,
     requirements: p.requirements ?? null,
@@ -15,6 +16,7 @@ export const useProductStore = () => {
     categories: Array.isArray(p.categories) ? p.categories : [],
     price: Number(p.price),
     imagePath: p.image_path || p.imagePath || null,
+    subproducts: Array.isArray(p.subproducts) ? p.subproducts.map(mapProduct) : undefined,
     createdAt: new Date(p.created_at || p.createdAt || Date.now()),
     updatedAt: new Date(p.updated_at || p.updatedAt || Date.now()),
   });
@@ -44,10 +46,21 @@ export const useProductStore = () => {
         requirements?: string;
           categories?: string[];
         imageFile?: File | null;
+        parentProductId?: string;
       }
     ) => {
       const created = await api.createProduct(data, token);
       const product = mapProduct(created);
+      if (product.parentProductId) {
+        setProducts((prev) =>
+          prev.map((item) =>
+            item.id === product.parentProductId
+              ? { ...item, subproducts: [...(item.subproducts ?? []), product] }
+              : item
+          )
+        );
+        return product;
+      }
       setProducts((prev) => [product, ...prev]);
       return product;
     },
@@ -70,7 +83,19 @@ export const useProductStore = () => {
     ) => {
       const updated = await api.updateProduct(id, data, token);
       const product = mapProduct(updated);
-      setProducts((prev) => prev.map((p) => (p.id === id ? product : p)));
+      setProducts((prev) =>
+        prev.map((item) => {
+          if (item.id === id) {
+            return { ...product, subproducts: product.subproducts ?? item.subproducts ?? [] };
+          }
+          return {
+            ...item,
+            subproducts: (item.subproducts ?? []).map((child) =>
+              child.id === id ? { ...product, subproducts: [] } : child
+            ),
+          };
+        })
+      );
       return product;
     },
     []

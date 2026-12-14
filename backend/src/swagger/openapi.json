@@ -527,7 +527,8 @@
                     "type": "string"
                   },
                   "postalCode": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   "birthDate": {
                     "type": "string",
@@ -953,7 +954,8 @@
                     "type": "string"
                   },
                   "postalCode": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   "birthDate": {
                     "type": "string",
@@ -4989,6 +4991,9 @@
                   },
                   "categories": {
                     "type": "string"
+                  },
+                  "parentProductId": {
+                    "type": "string"
                   }
                 }
               }
@@ -5349,7 +5354,7 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "integer"
                   },
                   "address": {
                     "type": "integer"
@@ -6484,7 +6489,7 @@
                 "type": "object",
                 "properties": {
                   "type": {
-                    "type": "string"
+                    "type": "object"
                   },
                   "message": {
                     "type": "array"

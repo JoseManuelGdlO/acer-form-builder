@@ -25,7 +25,7 @@ import { HotelList } from '@/components/hotels/HotelList';
 import { HotelFormModal, type HotelFormSaveData } from '@/components/hotels/HotelFormModal';
 import { FinanceDashboard } from '@/components/finance/FinanceDashboard';
 import { CalendarPage } from '@/components/calendar/CalendarPage';
-import { ProductFormModal } from '@/components/products/ProductFormModal';
+import { ProductPackageModal } from '@/components/products/ProductPackageModal';
 import { CategoryManagerModal } from '@/components/products/CategoryManagerModal';
 import { useCategoryStore } from '@/hooks/useCategoryStore';
 import type { Category } from '@/types/category';
@@ -985,8 +985,9 @@ const Index = () => {
   // Vista de productos
   if (activeView === 'products') {
     const mapApiProductsToUi = (list: any[]): Product[] => {
-      return (Array.isArray(list) ? list : []).map((p: any) => ({
+      const mapOne = (p: any): Product => ({
         id: p.id,
+        parentProductId: p.parentProductId ?? p.parent_product_id ?? null,
         title: p.title,
         description: p.description ?? null,
         requirements: p.requirements ?? null,
@@ -994,9 +995,11 @@ const Index = () => {
         categories: Array.isArray(p.categories) ? p.categories : [],
         price: Number(p.price),
         imagePath: p.image_path || p.imagePath || null,
+        subproducts: Array.isArray(p.subproducts) ? p.subproducts.map(mapOne) : undefined,
         createdAt: new Date(p.created_at || p.createdAt || Date.now()),
         updatedAt: new Date(p.updated_at || p.updatedAt || Date.now()),
-      }));
+      });
+      return (Array.isArray(list) ? list : []).map(mapOne);
     };
 
     const handleCreate = () => {
@@ -1018,30 +1021,6 @@ const Index = () => {
       );
       if (!confirmed) return;
       await deleteProduct(token, product.id);
-    };
-
-    const handleSubmit = async (data: {
-      title: string;
-      includes: string;
-      price: number;
-      description?: string;
-      requirements?: string;
-      categories?: string[];
-      imageFile?: File | null;
-    }) => {
-      if (!token) {
-        throw new Error('No token available');
-      }
-      try {
-        if (editingProduct) {
-          await updateProduct(token, editingProduct.id, data);
-        } else {
-          await createProduct(token, data);
-        }
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Error al guardar el producto');
-        throw err;
-      }
     };
 
     const toggleFilterCategory = (key: string) => {
@@ -1099,12 +1078,27 @@ const Index = () => {
           />
           {canAny(['products.create', 'products.update']) && (
             <>
-              <ProductFormModal
+              <ProductPackageModal
                 open={productModalOpen}
                 product={editingProduct}
                 onClose={() => setProductModalOpen(false)}
                 availableCategories={categories}
-                onSubmit={handleSubmit}
+                onCreate={async (data) => {
+                  if (!token) throw new Error('No token available');
+                  return createProduct(token, data);
+                }}
+                onUpdate={async (id, data) => {
+                  if (!token) throw new Error('No token available');
+                  return updateProduct(token, id, data);
+                }}
+                onCreateSubproduct={async (parentId, data) => {
+                  if (!token) throw new Error('No token available');
+                  return createProduct(token, { ...data, parentProductId: parentId });
+                }}
+                onUpdateSubproduct={async (id, data) => {
+                  if (!token) throw new Error('No token available');
+                  return updateProduct(token, id, data);
+                }}
               />
               <CategoryManagerModal
                 open={categoryManagerOpen}

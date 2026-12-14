@@ -1764,11 +1764,13 @@ class ApiClient {
       requirements?: string;
       categories?: string[];
       imageFile?: File | null;
+      parentProductId?: string;
     },
     token?: string | null
   ) {
     const formData = new FormData();
     formData.append('title', data.title);
+    if (data.parentProductId) formData.append('parentProductId', data.parentProductId);
     formData.append('includes', data.includes);
     formData.append('price', String(data.price));
     formData.append('description', data.description ?? '');

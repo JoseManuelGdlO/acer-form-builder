@@ -175,6 +175,8 @@ Category.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
 // Product relationships
 Product.hasMany(ProductCategory, { foreignKey: 'productId', as: 'categories' });
 ProductCategory.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
+Product.hasMany(Product, { foreignKey: 'parentProductId', as: 'subproducts' });
+Product.belongsTo(Product, { foreignKey: 'parentProductId', as: 'parent' });
 Product.hasMany(Client, { foreignKey: 'productId', as: 'clients' });
 Client.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
 // Roles & permissions (RBAC)
