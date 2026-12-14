@@ -42,7 +42,7 @@ function normalizeCategoriesInput(value: unknown): string[] | null | undefined {
 }
 
 function categoryInclude() {
-  return { model: ProductCategory, as: 'categories', attributes: ['category'] };
+  return { model: ProductCategory, as: 'categories' as const, attributes: ['category'] };
 }
 
 function productInclude() {
@@ -50,7 +50,7 @@ function productInclude() {
     categoryInclude(),
     {
       model: Product,
-      as: 'subproducts',
+      as: 'subproducts' as const,
       separate: true,
       include: [categoryInclude()],
     },
