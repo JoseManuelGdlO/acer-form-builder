@@ -7,6 +7,7 @@ from datetime import date
 from typing import Optional
 from urllib.parse import quote
 import re
+import sys
 
 BASE = 'https://ais.usvisa-info.com/es-mx/niv'
 TYPE_DELAY_MS = 110
@@ -60,7 +61,10 @@ class AISBrowser:
         self.schedule_id = schedule_id
 
     def open_login(self, email='', password=''):
-        """True only after the portal leaves the sign-in page."""
+        """True only after the portal leaves the sign-in page.
+
+        Returns False and writes the failure to stderr. Does not re-raise.
+        """
         try:
             self.page.goto(BASE + '/users/sign_in', wait_until='domcontentloaded')
             token = self.page.locator('input[name="authenticity_token"], meta[name="csrf-token"]')
@@ -72,10 +76,12 @@ class AISBrowser:
             if self._wall_up():
                 try:
                     self._dismiss_signin_wall()
-                except Exception:
+                except Exception as exc:
+                    print(f'Inicio de sesión fallido: {type(exc).__name__}: {exc}', file=sys.stderr)
                     return False
             return self._login_landed()
-        except Exception:
+        except Exception as exc:
+            print(f'Inicio de sesión fallido: {type(exc).__name__}: {exc}', file=sys.stderr)
             return False
 
     def _login_landed(self):
@@ -167,13 +173,14 @@ class AISBrowser:
         try:
             ok.first.wait_for(state='visible', timeout=6000)
             ok.first.click()
-        except Exception:
+        except Exception as exc:
+            print(f'Inicio de sesión fallido: {type(exc).__name__}: {exc}', file=sys.stderr)
             return False
         self.page.wait_for_timeout(STEP_DELAY_MS)
         try:
             ok.first.wait_for(state='hidden', timeout=4000)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f'El aviso de inicio no se ocultó: {type(exc).__name__}: {exc}', file=sys.stderr)
         return True
 
     def _tick_policy(self):
@@ -252,10 +259,19 @@ class AISBrowser:
         return consulate, asc
 
     def complete_in_range(self, location, earliest, latest, current=None):
+        """Submit the first open day inside the saved window.
+
+        ValueError if earliest or latest is not a date, or earliest is after latest.
+        Returns [] and writes to stderr when no day is open; the form is not submitted.
+        PortalChanged when the portal page does not match.
+        """
+        if not isinstance(earliest, date) or not isinstance(latest, date) or earliest > latest:
+            raise ValueError('earliest must be a date on or before latest')
         try:
             self.select_location(location)
             days = self.pick_day_in_range(earliest, latest, current)
             if not days:
+                print('No hay fechas en el rango.', file=sys.stderr)
                 return []
             self._pick_first_time()
             self._select_asc_if_needed(location)

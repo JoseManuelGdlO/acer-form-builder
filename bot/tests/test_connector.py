@@ -167,7 +167,7 @@ def test_login_counts_when_the_form_is_gone():
 
 
 class _FillPage:
-    def __init__(self, email_field=True, ready=True, stuck=False, check_sticks=True, token=True, break_type=False):
+    def __init__(self, email_field=True, ready=True, stuck=False, check_sticks=True, token=True, break_type=False, hide_fails=False):
         self.fills = []
         self.typed = {}
         self.values = {}
@@ -177,6 +177,7 @@ class _FillPage:
         self.check_sticks = check_sticks
         self.token = token
         self.break_type = break_type
+        self.hide_fails = hide_fails
         self.commits = 0
         self.notice = ''
         self.dialog = False
@@ -259,6 +260,8 @@ class _FillPage:
             def wait_for(self, state=None, timeout=None):
                 if ('authenticity_token' in selector or 'csrf-token' in selector) and not page.token:
                     raise TimeoutError('token')
+                if 'swal2' in selector and state == 'hidden' and page.hide_fails:
+                    raise TimeoutError('still visible')
                 if 'swal2' in selector and not page.dialog and state != 'hidden':
                     raise TimeoutError('modal')
                 return None
@@ -316,7 +319,7 @@ def test_open_login_returns_false_when_typing_fails():
     assert page.commits == 0
 
 
-def test_open_login_returns_false_when_navigation_fails():
+def test_open_login_returns_false_when_navigation_fails(capsys):
     page = _FillPage()
 
     def goto(url, wait_until):
@@ -324,6 +327,7 @@ def test_open_login_returns_false_when_navigation_fails():
 
     page.goto = goto
     assert AISBrowser(page, '123456').open_login('a@b.c', 'secret') is False
+    assert 'Inicio de sesión fallido: RuntimeError: net' in capsys.readouterr().err
 
 
 def test_open_login_fills_when_credentials_are_passed():
@@ -415,6 +419,12 @@ def test_login_button_waits_until_the_form_is_complete():
     assert page.fills == ['scroll', '#user_email']
     assert 'label' not in page.fills
     assert 'input[name="commit"]' not in page.fills
+
+
+def test_open_login_logs_when_the_signin_notice_stays_up(capsys):
+    page = _FillPage(stuck=True, hide_fails=True)
+    assert AISBrowser(page, '123456').open_login('a@b.c', 'secret') is False
+    assert 'El aviso de inicio no se ocultó: TimeoutError: still visible' in capsys.readouterr().err
 
 
 def test_login_clicks_ok_and_does_not_submit_again():
@@ -750,12 +760,23 @@ def test_complete_in_range_reports_a_missing_time(monkeypatch):
     assert '#appointments_submit' not in page.actions
 
 
-def test_complete_in_range_skips_disabled_asc_and_stops_without_days(monkeypatch):
+def test_complete_in_range_rejects_an_inverted_window(monkeypatch):
+    page = _SlotPage()
+    bot = AISBrowser(page, '123456')
+    called = []
+    monkeypatch.setattr(bot, 'select_location', lambda loc: called.append(loc))
+    with pytest.raises(ValueError):
+        bot.complete_in_range('Ciudad Juarez', date(2026, 12, 31), date(2026, 11, 1))
+    assert called == []
+
+
+def test_complete_in_range_skips_disabled_asc_and_stops_without_days(monkeypatch, capsys):
     page = _SlotPage(asc_enabled=False)
     bot = AISBrowser(page, '123456')
     monkeypatch.setattr(bot, 'select_location', lambda loc: ('65', '76'))
     monkeypatch.setattr(bot, 'pick_day_in_range', lambda *a, **k: [])
     assert bot.complete_in_range('Ciudad Juarez', date(2026, 11, 1), date(2026, 12, 31)) == []
+    assert 'No hay fechas en el rango.' in capsys.readouterr().err
     assert '#appointments_submit' not in page.actions
     assert '#appointments_asc_appointment_facility_id' not in page.selected
 
