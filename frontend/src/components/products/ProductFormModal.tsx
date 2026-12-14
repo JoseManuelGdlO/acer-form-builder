@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 
 interface ProductFormModalProps {
   open: boolean;
-  product?: Product | null;
+  product?: Pick<Product, 'title' | 'includes' | 'price' | 'description' | 'requirements' | 'categories'> | null;
   onClose: () => void;
   availableCategories?: Category[];
   onSubmit: (data: {
@@ -116,9 +116,12 @@ export const ProductFormModal = ({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !isSubmitting && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        overlayClassName="z-[60] bg-background/80 backdrop-blur-sm"
+        className="z-[60] max-h-[90vh] overflow-y-auto"
+      >
         <DialogHeader>
-          <DialogTitle className="font-display">{product ? 'Editar producto' : 'Crear producto'}</DialogTitle>
+          <DialogTitle className="font-display">{product ? 'Editar subproducto' : 'Crear subproducto'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">

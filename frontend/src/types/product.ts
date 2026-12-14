@@ -1,5 +1,6 @@
 export interface Product {
   id: string;
+  parentProductId?: string | null;
   title: string;
   description?: string | null;
   requirements?: string | null;
@@ -7,6 +8,7 @@ export interface Product {
   categories?: string[];
   price: number;
   imagePath?: string | null;
+  subproducts?: Product[];
   createdAt: Date;
   updatedAt: Date;
 }

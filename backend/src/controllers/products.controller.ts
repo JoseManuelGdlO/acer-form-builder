@@ -41,11 +41,27 @@ function normalizeCategoriesInput(value: unknown): string[] | null | undefined {
   return Array.from(new Set(normalized));
 }
 
+const categoryInclude = { model: ProductCategory, as: 'categories', attributes: ['category'] };
+const productInclude = [
+  categoryInclude,
+  {
+    model: Product,
+    as: 'subproducts',
+    separate: true,
+    include: [categoryInclude],
+  },
+];
+
 function serializeProduct(product: any): any {
   const j = product?.toJSON ? product.toJSON() : product;
   if (!j) return j;
   if (!Array.isArray(j.categories)) j.categories = [];
   j.categories = j.categories.map((c: any) => c.category).filter(Boolean);
+  if (Array.isArray(j.subproducts)) {
+    j.subproducts = j.subproducts
+      .map(serializeProduct)
+      .sort((a: { createdAt?: string }, b: { createdAt?: string }) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  }
   return j;
 }
 
@@ -58,9 +74,9 @@ export const getAllProducts = async (req: AuthRequest, res: Response): Promise<v
     }
 
     const products = await Product.findAll({
-      where: { companyId },
+      where: { companyId, parentProductId: null },
       order: [['created_at', 'DESC']],
-      include: [{ model: ProductCategory, as: 'categories', attributes: ['category'] }],
+      include: productInclude,
     });
 
     res.json(Array.isArray(products) ? products.map(serializeProduct) : []);
@@ -81,7 +97,7 @@ export const getProductById = async (req: AuthRequest, res: Response): Promise<v
 
     const product = await Product.findOne({
       where: { id, companyId },
-      include: [{ model: ProductCategory, as: 'categories', attributes: ['category'] }],
+      include: productInclude,
     });
 
     if (!product) {
@@ -109,6 +125,7 @@ export const createProduct = [
       if (normalized === null) throw new Error('Invalid categories');
       return true;
     }),
+  body('parentProductId').optional({ values: 'falsy' }).isUUID().withMessage('parentProductId must be a UUID'),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const errors = validationResult(req);
@@ -124,6 +141,17 @@ export const createProduct = [
       }
 
       const { title, includes, price, description, requirements } = req.body;
+      const rawParent = req.body.parentProductId;
+      const parentProductId = typeof rawParent === 'string' && rawParent.trim() ? rawParent.trim() : null;
+      if (parentProductId) {
+        const parent = await Product.findOne({
+          where: { id: parentProductId, companyId, parentProductId: null },
+        });
+        if (!parent) {
+          res.status(400).json({ error: 'El producto padre no existe o ya es un subproducto.' });
+          return;
+        }
+      }
       const normalizedCategories = normalizeCategoriesInput(req.body.categories);
 
       let imagePath: string | undefined;
@@ -137,6 +165,7 @@ export const createProduct = [
 
       const product = await Product.create({
         companyId,
+        parentProductId,
         title,
         includes,
         price: parseInt(price, 10),
@@ -156,7 +185,7 @@ export const createProduct = [
 
       const productWithCategories = await Product.findOne({
         where: { id: product.id, companyId },
-        include: [{ model: ProductCategory, as: 'categories', attributes: ['category'] }],
+        include: productInclude,
       });
 
       res.status(201).json(productWithCategories ? serializeProduct(productWithCategories) : product);
@@ -237,7 +266,7 @@ export const updateProduct = [
 
       const updatedWithCategories = await Product.findOne({
         where: { id: product.id, companyId },
-        include: [{ model: ProductCategory, as: 'categories', attributes: ['category'] }],
+        include: productInclude,
       });
 
       res.json(updatedWithCategories ? serializeProduct(updatedWithCategories) : product);
@@ -271,7 +300,7 @@ export const getProductsByCategories = async (req: AuthRequest, res: Response): 
 
     // Paso 1: obtener ids de productos que tengan al menos una de las categorías
     const matched = await Product.findAll({
-      where: { companyId },
+      where: { companyId, parentProductId: null },
       attributes: ['id'],
       include: [
         {
@@ -292,8 +321,8 @@ export const getProductsByCategories = async (req: AuthRequest, res: Response): 
 
     // Paso 2: cargar los productos con todas sus categorías para mostrarlas como badges
     const products = await Product.findAll({
-      where: { companyId, id: { [Op.in]: ids } },
-      include: [{ model: ProductCategory, as: 'categories', attributes: ['category'] }],
+      where: { companyId, parentProductId: null, id: { [Op.in]: ids } },
+      include: productInclude,
       order: [['created_at', 'DESC']],
     });
 

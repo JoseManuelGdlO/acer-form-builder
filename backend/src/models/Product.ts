@@ -4,6 +4,7 @@ import sequelize from '../config/database';
 interface ProductAttributes {
   id: string;
   companyId: string;
+  parentProductId?: string | null;
   title: string;
   description: string | null;
   requirements: string | null;
@@ -23,6 +24,7 @@ export class Product
 {
   public id!: string;
   public companyId!: string;
+  public parentProductId?: string | null;
   public title!: string;
   public description!: string | null;
   public requirements!: string | null;
@@ -45,6 +47,15 @@ Product.init(
       allowNull: false,
       references: {
         model: 'companies',
+        key: 'id',
+      },
+      onDelete: 'CASCADE',
+    },
+    parentProductId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'products',
         key: 'id',
       },
       onDelete: 'CASCADE',
