@@ -41,16 +41,21 @@ function normalizeCategoriesInput(value: unknown): string[] | null | undefined {
   return Array.from(new Set(normalized));
 }
 
-const categoryInclude = { model: ProductCategory, as: 'categories', attributes: ['category'] };
-const productInclude = [
-  categoryInclude,
-  {
-    model: Product,
-    as: 'subproducts',
-    separate: true,
-    include: [categoryInclude],
-  },
-];
+function categoryInclude() {
+  return { model: ProductCategory, as: 'categories' as const, attributes: ['category'] };
+}
+
+function productInclude() {
+  return [
+    categoryInclude(),
+    {
+      model: Product,
+      as: 'subproducts' as const,
+      separate: true,
+      include: [categoryInclude()],
+    },
+  ];
+}
 
 function serializeProduct(product: any): any {
   const j = product?.toJSON ? product.toJSON() : product;
@@ -76,7 +81,7 @@ export const getAllProducts = async (req: AuthRequest, res: Response): Promise<v
     const products = await Product.findAll({
       where: { companyId, parentProductId: null },
       order: [['created_at', 'DESC']],
-      include: productInclude,
+      include: productInclude(),
     });
 
     res.json(Array.isArray(products) ? products.map(serializeProduct) : []);
@@ -97,7 +102,7 @@ export const getProductById = async (req: AuthRequest, res: Response): Promise<v
 
     const product = await Product.findOne({
       where: { id, companyId },
-      include: productInclude,
+      include: productInclude(),
     });
 
     if (!product) {
@@ -185,7 +190,7 @@ export const createProduct = [
 
       const productWithCategories = await Product.findOne({
         where: { id: product.id, companyId },
-        include: productInclude,
+        include: productInclude(),
       });
 
       res.status(201).json(productWithCategories ? serializeProduct(productWithCategories) : product);
@@ -266,7 +271,7 @@ export const updateProduct = [
 
       const updatedWithCategories = await Product.findOne({
         where: { id: product.id, companyId },
-        include: productInclude,
+        include: productInclude(),
       });
 
       res.json(updatedWithCategories ? serializeProduct(updatedWithCategories) : product);
@@ -322,7 +327,7 @@ export const getProductsByCategories = async (req: AuthRequest, res: Response): 
     // Paso 2: cargar los productos con todas sus categorías para mostrarlas como badges
     const products = await Product.findAll({
       where: { companyId, parentProductId: null, id: { [Op.in]: ids } },
-      include: productInclude,
+      include: productInclude(),
       order: [['created_at', 'DESC']],
     });
 
