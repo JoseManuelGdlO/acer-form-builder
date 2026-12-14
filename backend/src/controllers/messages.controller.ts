@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import type { Transaction } from 'sequelize';
 import sequelize from '../config/database';
+import { config } from '../config/env';
 import { ClientMessage, Client, Conversations } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
@@ -114,7 +115,22 @@ const findPrimaryClientsMatchingPhoneDigits = async (
   });
 };
 
-/** n8n: envía texto WhatsApp (sin ventana 24h) y persiste como addChat (`from: bot`). Opcional ClientMessage si hay un solo titular con ese teléfono. */
+/** Texto corto para la API cuando el bridge no manda `error` ni `message`. */
+const bridgeFailureMessage = (raw: string): string => {
+  const fallback = 'No se pudo enviar el mensaje por el bridge.';
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  try {
+    const data = JSON.parse(trimmed) as { error?: unknown; message?: unknown };
+    if (typeof data.error === 'string' && data.error.trim()) return data.error.trim();
+    if (typeof data.message === 'string' && data.message.trim()) return data.message.trim();
+  } catch {
+    // cuerpo no JSON: se recorta abajo
+  }
+  return trimmed.slice(0, 300);
+};
+
+/** n8n: reenvía el texto al bridge (sin ventana 24h) y persiste como addChat (`from: bot`). Opcional ClientMessage si hay un solo titular con ese teléfono. */
 export const sendAndAddToChat = [
   body('phone').isString().notEmpty().withMessage('phone is required'),
   body('mensaje').isString().notEmpty().withMessage('mensaje is required'),
@@ -145,18 +161,48 @@ export const sendAndAddToChat = [
         return;
       }
 
-      const integration = await findActiveWhatsappIntegrationByCompanyId(companyId);
-      if (!integration) {
-        throw new MessageBusinessError(
-          422,
-          'WHATSAPP_INTEGRATION_NOT_CONFIGURED',
-          'No hay integración de WhatsApp activa para esta compañía. Solicita a un administrador que inserte los datos en la base de datos (tabla whatsapp_integrations).'
-        );
+      const { apiToken, baseUrl, phoneNumberId } = config.bridge;
+      if (!apiToken || !baseUrl || !phoneNumberId) {
+        res.status(500).json({
+          error: 'Falta configuración del bridge de WhatsApp.',
+          code: 'BRIDGE_CONFIG_MISSING',
+        });
+        return;
       }
-      const graphCtx = whatsappIntegrationToGraphContext(integration);
-      const normalizedPhone = normalizePhoneForWhatsapp(phone);
 
-      await sendWhatsappTextMessage(graphCtx, normalizedPhone, mensaje);
+      let bridgeResponse: globalThis.Response;
+      try {
+        bridgeResponse = await fetch(`${baseUrl}/api/whatsapp/send`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            phoneNumberId,
+            to: phone,
+            text: mensaje,
+          }),
+        });
+      } catch (networkErr) {
+        console.error('sendAndAddToChat bridge network error:', networkErr);
+        res.status(502).json({
+          error: 'No se pudo contactar el bridge de WhatsApp.',
+          code: 'BRIDGE_SEND_FAILED',
+        });
+        return;
+      }
+
+      if (!bridgeResponse.ok) {
+        const raw = await bridgeResponse.text();
+        console.error('sendAndAddToChat bridge error:', bridgeResponse.status, raw);
+        const status = bridgeResponse.status >= 400 && bridgeResponse.status < 500 ? bridgeResponse.status : 502;
+        res.status(status).json({
+          error: bridgeFailureMessage(raw),
+          code: 'BRIDGE_SEND_FAILED',
+        });
+        return;
+      }
 
       const singleClient = matchedClients.length === 1 ? matchedClients[0] : null;
 
