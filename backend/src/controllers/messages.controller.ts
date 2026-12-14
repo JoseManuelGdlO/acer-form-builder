@@ -170,6 +170,12 @@ export const sendAndAddToChat = [
         return;
       }
 
+      const bridgeBody = {
+        phoneNumberId,
+        to: phone,
+        text: mensaje,
+      };
+
       let bridgeResponse: globalThis.Response;
       try {
         bridgeResponse = await fetch(`${baseUrl}/api/whatsapp/send`, {
@@ -178,14 +184,10 @@ export const sendAndAddToChat = [
             Authorization: `Bearer ${apiToken}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            phoneNumberId,
-            to: phone,
-            text: mensaje,
-          }),
+          body: JSON.stringify(bridgeBody),
         });
       } catch (networkErr) {
-        console.error('sendAndAddToChat bridge network error:', networkErr);
+        console.error('sendAndAddToChat bridge network error:', networkErr, bridgeBody);
         res.status(502).json({
           error: 'No se pudo contactar el bridge de WhatsApp.',
           code: 'BRIDGE_SEND_FAILED',
@@ -195,7 +197,7 @@ export const sendAndAddToChat = [
 
       if (!bridgeResponse.ok) {
         const raw = await bridgeResponse.text();
-        console.error('sendAndAddToChat bridge error:', bridgeResponse.status, raw);
+        console.error('sendAndAddToChat bridge error:', bridgeResponse.status, raw, bridgeBody);
         const status = bridgeResponse.status >= 400 && bridgeResponse.status < 500 ? bridgeResponse.status : 502;
         res.status(status).json({
           error: bridgeFailureMessage(raw),
