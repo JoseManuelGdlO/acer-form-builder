@@ -47,7 +47,8 @@ interface ProductPackageModalProps {
   onCreate: (data: ProductFields) => Promise<Product>;
   onUpdate: (id: string, data: ProductFields) => Promise<Product>;
   onCreateSubproduct: (parentId: string, data: ProductFields) => Promise<Product>;
-  onUpdateSubproduct: (id: string, data: ProductFields) => Promise<Product>;
+  onUpdateSubproduct: (id: string, data: Partial<ProductFields> & { active?: boolean }) => Promise<Product>;
+  onDeleteSubproduct: (id: string) => Promise<void>;
 }
 
 export const ProductPackageModal = ({
@@ -59,6 +60,7 @@ export const ProductPackageModal = ({
   onUpdate,
   onCreateSubproduct,
   onUpdateSubproduct,
+  onDeleteSubproduct,
 }: ProductPackageModalProps) => {
   const [savedId, setSavedId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -159,6 +161,27 @@ export const ProductPackageModal = ({
   const openChild = (child: ListedChild | null) => {
     setEditingChild(child);
     setChildOpen(true);
+  };
+
+  const setChildActive = async (child: Product, next: boolean) => {
+    const action = next ? 'reactivar' : 'desactivar';
+    if (!window.confirm(`¿Seguro que quieres ${action} el subproducto "${child.title}"?`)) return;
+    try {
+      const updated = await onUpdateSubproduct(child.id, { active: next });
+      setChildren((prev) => prev.map((item) => (!isDraft(item) && item.id === child.id ? updated : item)));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error al actualizar el subproducto');
+    }
+  };
+
+  const removeChild = async (child: Product) => {
+    if (!window.confirm(`¿Seguro que quieres eliminar el subproducto "${child.title}"?`)) return;
+    try {
+      await onDeleteSubproduct(child.id);
+      setChildren((prev) => prev.filter((item) => isDraft(item) || item.id !== child.id));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error al eliminar el subproducto');
+    }
   };
 
   return (
@@ -293,28 +316,61 @@ export const ProductPackageModal = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {children.map((child) => (
-                    <Card
-                      key={childKey(child)}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openChild(child)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openChild(child);
-                        }
-                      }}
-                      className="cursor-pointer p-4 shadow-none hover:bg-muted/40"
-                    >
-                      <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-md bg-warning/15 text-warning">
-                        <Box className="h-4 w-4" />
-                      </div>
-                      <p className="text-sm font-medium">{child.title}</p>
-                      <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{child.includes}</p>
-                      <p className="mt-3 text-right text-sm font-medium">{money(child.price)}</p>
-                    </Card>
-                  ))}
+                  {children.map((child) => {
+                    const inactive = !isDraft(child) && child.active === false;
+                    return (
+                      <Card
+                        key={childKey(child)}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openChild(child)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openChild(child);
+                          }
+                        }}
+                        className={`cursor-pointer p-4 shadow-none hover:bg-muted/40 ${inactive ? 'opacity-50' : ''}`}
+                      >
+                        <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-md bg-warning/15 text-warning">
+                          <Box className="h-4 w-4" />
+                        </div>
+                        <p className="text-sm font-medium">{child.title}</p>
+                        <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{child.includes}</p>
+                        <p className="mt-3 text-right text-sm font-medium">{money(child.price)}</p>
+                        {!isDraft(child) && (
+                          <div
+                            className="mt-3 flex justify-end gap-2"
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void setChildActive(child, child.active === false);
+                              }}
+                            >
+                              {child.active === false ? 'Reactivar' : 'Desactivar'}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void removeChild(child);
+                              }}
+                            >
+                              Eliminar
+                            </Button>
+                          </div>
+                        )}
+                      </Card>
+                    );
+                  })}
                   <button
                     type="button"
                     onClick={() => openChild(null)}

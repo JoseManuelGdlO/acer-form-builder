@@ -16,6 +16,7 @@ export const useProductStore = () => {
     categories: Array.isArray(p.categories) ? p.categories : [],
     price: Number(p.price),
     imagePath: p.image_path || p.imagePath || null,
+    active: !(p.active === false || p.active === 0 || p.active === '0' || p.active === 'false'),
     subproducts: Array.isArray(p.subproducts) ? p.subproducts.map(mapProduct) : undefined,
     createdAt: new Date(p.created_at || p.createdAt || Date.now()),
     updatedAt: new Date(p.updated_at || p.updatedAt || Date.now()),
@@ -79,6 +80,7 @@ export const useProductStore = () => {
         requirements?: string;
           categories?: string[];
         imageFile?: File | null;
+        active?: boolean;
       }
     ) => {
       const updated = await api.updateProduct(id, data, token);
@@ -103,7 +105,14 @@ export const useProductStore = () => {
 
   const deleteProduct = useCallback(async (token: string, id: string) => {
     await api.deleteProduct(id, token);
-    setProducts((prev) => prev.filter((p) => p.id !== id));
+    setProducts((prev) =>
+      prev
+        .filter((item) => item.id !== id)
+        .map((item) => ({
+          ...item,
+          subproducts: (item.subproducts ?? []).filter((child) => child.id !== id),
+        }))
+    );
   }, []);
 
   const replaceProducts = useCallback((next: Product[]) => {

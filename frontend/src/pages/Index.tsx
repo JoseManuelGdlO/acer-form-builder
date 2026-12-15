@@ -995,6 +995,7 @@ const Index = () => {
         categories: Array.isArray(p.categories) ? p.categories : [],
         price: Number(p.price),
         imagePath: p.image_path || p.imagePath || null,
+        active: !(p.active === false || p.active === 0 || p.active === '0' || p.active === 'false'),
         subproducts: Array.isArray(p.subproducts) ? p.subproducts.map(mapOne) : undefined,
         createdAt: new Date(p.created_at || p.createdAt || Date.now()),
         updatedAt: new Date(p.updated_at || p.updatedAt || Date.now()),
@@ -1098,6 +1099,10 @@ const Index = () => {
                 onUpdateSubproduct={async (id, data) => {
                   if (!token) throw new Error('No token available');
                   return updateProduct(token, id, data);
+                }}
+                onDeleteSubproduct={async (id) => {
+                  if (!token) throw new Error('No token available');
+                  await deleteProduct(token, id);
                 }}
               />
               <CategoryManagerModal
