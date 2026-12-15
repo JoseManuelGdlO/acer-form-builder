@@ -11,6 +11,7 @@ interface ProductAttributes {
   includes: string;
   price: number;
   imagePath?: string | null;
+  active?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -31,6 +32,7 @@ export class Product
   public includes!: string;
   public price!: number;
   public imagePath?: string | null;
+  public active!: boolean;
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
 }
@@ -83,6 +85,11 @@ Product.init(
     imagePath: {
       type: DataTypes.STRING(512),
       allowNull: true,
+    },
+    active: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
     },
   },
   {

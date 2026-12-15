@@ -242,6 +242,9 @@ export const updateProduct = [
       if (req.body.price !== undefined) updates.price = parseInt(req.body.price, 10);
       if (req.body.description !== undefined) updates.description = req.body.description ?? null;
       if (req.body.requirements !== undefined) updates.requirements = req.body.requirements ?? null;
+      if (req.body.active !== undefined) {
+        updates.active = req.body.active === true || req.body.active === 'true';
+      }
 
       const file = (req as any).file as Express.Multer.File | undefined;
       if (file) {
@@ -351,7 +354,9 @@ export const getProductByTitle = async (req: AuthRequest, res: Response): Promis
       where: { title, companyId },
       include: [{ model: ProductCategory, as: 'categories', attributes: ['category'] }],
     });
-    if (!product) {
+    const flag = product?.active as unknown;
+    const inactive = flag === false || flag === 0 || flag === '0' || flag === 'false';
+    if (!product || inactive) {
       res.status(404).json({ error: 'Product not found' });
       return;
     }

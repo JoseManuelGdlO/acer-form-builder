@@ -1808,11 +1808,13 @@ class ApiClient {
       requirements?: string;
       categories?: string[];
       imageFile?: File | null;
+      active?: boolean;
     },
     token?: string | null
   ) {
     const formData = new FormData();
     if (data.title !== undefined) formData.append('title', data.title);
+    if (data.active !== undefined) formData.append('active', data.active ? 'true' : 'false');
     if (data.includes !== undefined) formData.append('includes', data.includes);
     if (data.price !== undefined) formData.append('price', String(data.price));
     if (data.description !== undefined) formData.append('description', String(data.description));
