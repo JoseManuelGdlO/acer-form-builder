@@ -259,6 +259,13 @@ export const updateProduct = [
 
       await product.update(updates);
 
+      if (typeof updates.active === 'boolean' && !product.parentProductId) {
+        await Product.update(
+          { active: updates.active },
+          { where: { companyId, parentProductId: product.id } }
+        );
+      }
+
       if (categoriesProvided) {
         // Reemplaza completamente las categorías de este producto
         await ProductCategory.destroy({ where: { productId: product.id } });

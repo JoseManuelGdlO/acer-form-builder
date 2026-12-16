@@ -26,6 +26,7 @@ import { HotelFormModal, type HotelFormSaveData } from '@/components/hotels/Hote
 import { FinanceDashboard } from '@/components/finance/FinanceDashboard';
 import { CalendarPage } from '@/components/calendar/CalendarPage';
 import { ProductPackageModal } from '@/components/products/ProductPackageModal';
+import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
 import { CategoryManagerModal } from '@/components/products/CategoryManagerModal';
 import { useCategoryStore } from '@/hooks/useCategoryStore';
 import type { Category } from '@/types/category';
@@ -232,6 +233,10 @@ const Index = () => {
   const { users, fetchUsers } = useUserStore();
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productConfirm, setProductConfirm] = useState<null | {
+    product: Product;
+    action: 'delete' | 'deactivate' | 'reactivate';
+  }>(null);
   const [hotelModalOpen, setHotelModalOpen] = useState(false);
   const [editingHotel, setEditingHotel] = useState<Hotel | null>(null);
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
@@ -1013,21 +1018,26 @@ const Index = () => {
       setProductModalOpen(true);
     };
 
-    const handleDelete = async (product: Product) => {
+    const runProductConfirm = async () => {
+      if (!productConfirm) return;
       if (!token) {
-        toast.error('No tienes sesión para eliminar el producto');
+        toast.error('No tienes sesión para esta acción');
+        setProductConfirm(null);
         return;
       }
-      const confirmed = window.confirm(
-        `¿Seguro que quieres eliminar el producto "${product.title}"?`
-      );
-      if (!confirmed) return;
+      const { product, action } = productConfirm;
+      setProductConfirm(null);
       try {
-        await deleteProduct(token, product.id);
-        toast.success('Producto eliminado');
+        if (action === 'delete') {
+          await deleteProduct(token, product.id);
+          toast.success('Producto eliminado');
+          return;
+        }
+        await updateProduct(token, product.id, { active: action === 'reactivate' });
+        toast.success(action === 'reactivate' ? 'Producto reactivado' : 'Producto desactivado');
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Error al eliminar el producto';
-        toast.error(message === 'Insufficient permissions' ? 'No tienes permiso para eliminar productos' : message);
+        const message = err instanceof Error ? err.message : 'Error al actualizar el producto';
+        toast.error(message === 'Insufficient permissions' ? 'No tienes permiso para hacer esta acción' : message);
       }
     };
 
@@ -1070,7 +1080,10 @@ const Index = () => {
             readOnly={!canAny(['products.create', 'products.update', 'products.delete'])}
             onCreate={handleCreate}
             onEdit={handleEdit}
-            onDelete={handleDelete}
+            onDelete={(product) => setProductConfirm({ product, action: 'delete' })}
+            onToggleActive={(product) =>
+              setProductConfirm({ product, action: product.active === false ? 'reactivate' : 'deactivate' })
+            }
             categories={categories}
             selectedFilterCategories={selectedFilterCategories}
             onToggleFilterCategory={toggleFilterCategory}
@@ -1083,6 +1096,35 @@ const Index = () => {
               acc[cat.key] = cat;
               return acc;
             }, {})}
+          />
+          <ProductConfirmDialog
+            open={productConfirm !== null}
+            title={
+              productConfirm?.action === 'delete'
+                ? '¿Eliminar producto?'
+                : productConfirm?.action === 'reactivate'
+                  ? '¿Reactivar producto?'
+                  : '¿Desactivar producto?'
+            }
+            description={
+              productConfirm?.action === 'delete'
+                ? `Se eliminará «${productConfirm.product.title}» y sus subproductos.`
+                : productConfirm?.action === 'reactivate'
+                  ? `Se reactivará «${productConfirm?.product.title}» y también sus subproductos.`
+                  : `Se desactivará «${productConfirm?.product.title}» y también sus subproductos. La cotización no los va a usar.`
+            }
+            confirmLabel={
+              productConfirm?.action === 'delete'
+                ? 'Eliminar'
+                : productConfirm?.action === 'reactivate'
+                  ? 'Reactivar'
+                  : 'Desactivar'
+            }
+            destructive={productConfirm?.action !== 'reactivate'}
+            onOpenChange={(open) => {
+              if (!open) setProductConfirm(null);
+            }}
+            onConfirm={() => void runProductConfirm()}
           />
           {canAny(['products.create', 'products.update']) && (
             <>

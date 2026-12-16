@@ -46,6 +46,7 @@ export const ProductFormModal = ({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [missing, setMissing] = useState({ title: false, includes: false, price: false });
 
   useEffect(() => {
     if (product) {
@@ -57,6 +58,7 @@ export const ProductFormModal = ({
       setImageFile(null);
       setPreviewUrl(null);
       setSelectedCategories(Array.isArray(product.categories) ? product.categories : []);
+      setMissing({ title: false, includes: false, price: false });
     } else {
       setTitle('');
       setDescription('');
@@ -66,6 +68,7 @@ export const ProductFormModal = ({
       setImageFile(null);
       setPreviewUrl(null);
       setSelectedCategories([]);
+      setMissing({ title: false, includes: false, price: false });
     }
   }, [product, open]);
 
@@ -94,9 +97,13 @@ export const ProductFormModal = ({
     const trimmedRequirements = requirements.trim();
     const priceValue = parseInt(price, 10);
 
-    if (!trimmedTitle || !trimmedIncludes || Number.isNaN(priceValue) || priceValue <= 0) {
-      return;
-    }
+    const nextMissing = {
+      title: !trimmedTitle,
+      includes: !trimmedIncludes,
+      price: Number.isNaN(priceValue) || priceValue <= 0,
+    };
+    setMissing(nextMissing);
+    if (nextMissing.title || nextMissing.includes || nextMissing.price) return;
     setIsSubmitting(true);
     try {
       await onSubmit({
@@ -131,10 +138,15 @@ export const ProductFormModal = ({
             </Label>
             <Input
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setMissing((prev) => ({ ...prev, title: false }));
+              }}
               placeholder="Ej. Paquete Chiapas 7 días"
-              required
+              className={missing.title ? 'border-destructive focus-visible:ring-destructive' : undefined}
+              aria-invalid={missing.title}
             />
+            {missing.title ? <p className="text-xs text-destructive">Escribe el título</p> : null}
           </div>
           <div className="space-y-2">
             <Label>Descripción</Label>
@@ -165,11 +177,16 @@ export const ProductFormModal = ({
             </Label>
             <Textarea
               value={includes}
-              onChange={(e) => setIncludes(e.target.value)}
+              onChange={(e) => {
+                setIncludes(e.target.value);
+                setMissing((prev) => ({ ...prev, includes: false }));
+              }}
               placeholder="Detalle de lo que incluye este producto o servicio..."
               rows={4}
-              required
+              className={missing.includes ? 'border-destructive focus-visible:ring-destructive' : undefined}
+              aria-invalid={missing.includes}
             />
+            {missing.includes ? <p className="text-xs text-destructive">Escribe qué incluye</p> : null}
           </div>
           <div className="space-y-2">
             <Label>
@@ -182,10 +199,15 @@ export const ProductFormModal = ({
               min={1}
               step={1}
               value={price}
-              onChange={(e) => setPrice(e.target.value)}
+              onChange={(e) => {
+                setPrice(e.target.value);
+                setMissing((prev) => ({ ...prev, price: false }));
+              }}
               placeholder="Ej. 1500"
-              required
+              className={missing.price ? 'border-destructive focus-visible:ring-destructive' : undefined}
+              aria-invalid={missing.price}
             />
+            {missing.price ? <p className="text-xs text-destructive">Escribe un precio mayor a 0</p> : null}
           </div>
           <div className="space-y-2">
             <Label>Categorías</Label>

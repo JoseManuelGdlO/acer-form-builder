@@ -13,6 +13,7 @@ interface ProductsListProps {
   onCreate: () => void;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
+  onToggleActive: (product: Product) => void;
   categoriesMap?: Record<string, Category>;
   readOnly?: boolean;
   categories?: Category[];
@@ -30,6 +31,7 @@ export const ProductsList = ({
   onCreate,
   onEdit,
   onDelete,
+  onToggleActive,
   categoriesMap,
   readOnly = false,
   categories = [],
@@ -156,6 +158,7 @@ export const ProductsList = ({
               readOnly={readOnly}
               onEdit={() => onEdit(product)}
               onDelete={() => onDelete(product)}
+              onToggleActive={() => onToggleActive(product)}
             />
           ))}
         </div>

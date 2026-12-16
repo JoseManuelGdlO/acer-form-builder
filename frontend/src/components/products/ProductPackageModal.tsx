@@ -17,6 +17,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
+import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
 
 type ProductFields = {
   title: string;
@@ -81,6 +82,11 @@ export const ProductPackageModal = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [childOpen, setChildOpen] = useState(false);
   const [editingChild, setEditingChild] = useState<ListedChild | null>(null);
+  const [missing, setMissing] = useState({ title: false, includes: false, price: false });
+  const [childConfirm, setChildConfirm] = useState<null | {
+    child: Product;
+    action: 'delete' | 'deactivate' | 'reactivate';
+  }>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +102,8 @@ export const ProductPackageModal = ({
     setChildren(product?.subproducts ?? []);
     setChildOpen(false);
     setEditingChild(null);
+    setMissing({ title: false, includes: false, price: false });
+    setChildConfirm(null);
   }, [product, open]);
 
   const toggleCategory = (key: string) => {
@@ -106,7 +114,13 @@ export const ProductPackageModal = ({
     const trimmedTitle = title.trim();
     const trimmedIncludes = includes.trim();
     const priceValue = parseInt(price, 10);
-    if (!trimmedTitle || !trimmedIncludes || Number.isNaN(priceValue) || priceValue <= 0) return null;
+    const nextMissing = {
+      title: !trimmedTitle,
+      includes: !trimmedIncludes,
+      price: Number.isNaN(priceValue) || priceValue <= 0,
+    };
+    setMissing(nextMissing);
+    if (nextMissing.title || nextMissing.includes || nextMissing.price) return null;
     return {
       title: trimmedTitle,
       includes: trimmedIncludes,
@@ -121,10 +135,7 @@ export const ProductPackageModal = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const fields = readFields();
-    if (!fields) {
-      toast.error('Falta el título, qué incluye o un precio mayor a 0');
-      return;
-    }
+    if (!fields) return;
     setIsSubmitting(true);
     const updating = Boolean(savedId);
     try {
@@ -165,8 +176,8 @@ export const ProductPackageModal = ({
         toast.success('Subproducto creado');
         return;
       }
-      setChildren((prev) => [...prev, { tempId: crypto.randomUUID(), ...data }]);
-      toast.success('Subproducto agregado');
+      toast.error('Guarda el producto antes de agregar un subproducto');
+      throw new Error('Guarda el producto antes de agregar un subproducto');
     } catch (err) {
       toast.error(actionError(err, 'Error al guardar el subproducto'));
       throw err;
@@ -174,30 +185,31 @@ export const ProductPackageModal = ({
   };
 
   const openChild = (child: ListedChild | null) => {
+    if (!child && !savedId) {
+      toast.error('Guarda el producto antes de agregar un subproducto');
+      return;
+    }
     setEditingChild(child);
     setChildOpen(true);
   };
 
-  const setChildActive = async (child: Product, next: boolean) => {
-    const action = next ? 'reactivar' : 'desactivar';
-    if (!window.confirm(`¿Seguro que quieres ${action} el subproducto "${child.title}"?`)) return;
+  const runChildConfirm = async () => {
+    if (!childConfirm) return;
+    const { child, action } = childConfirm;
+    setChildConfirm(null);
     try {
+      if (action === 'delete') {
+        await onDeleteSubproduct(child.id);
+        setChildren((prev) => prev.filter((item) => isDraft(item) || item.id !== child.id));
+        toast.success('Subproducto eliminado');
+        return;
+      }
+      const next = action === 'reactivate';
       const updated = await onUpdateSubproduct(child.id, { active: next });
       setChildren((prev) => prev.map((item) => (!isDraft(item) && item.id === child.id ? updated : item)));
       toast.success(next ? 'Subproducto reactivado' : 'Subproducto desactivado');
     } catch (err) {
       toast.error(actionError(err, 'Error al actualizar el subproducto'));
-    }
-  };
-
-  const removeChild = async (child: Product) => {
-    if (!window.confirm(`¿Seguro que quieres eliminar el subproducto "${child.title}"?`)) return;
-    try {
-      await onDeleteSubproduct(child.id);
-      setChildren((prev) => prev.filter((item) => isDraft(item) || item.id !== child.id));
-      toast.success('Subproducto eliminado');
-    } catch (err) {
-      toast.error(actionError(err, 'Error al eliminar el subproducto'));
     }
   };
 
@@ -221,7 +233,17 @@ export const ProductPackageModal = ({
                     Título
                     <span className="ml-0.5 text-destructive">*</span>
                   </Label>
-                  <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Paquete Chiapas 7 días" required />
+                  <Input
+                    value={title}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      setMissing((prev) => ({ ...prev, title: false }));
+                    }}
+                    placeholder="Ej. Paquete Chiapas 7 días"
+                    className={missing.title ? 'border-destructive focus-visible:ring-destructive' : undefined}
+                    aria-invalid={missing.title}
+                  />
+                  {missing.title ? <p className="text-xs text-destructive">Escribe el título</p> : null}
                 </div>
                 <div className="space-y-2">
                   <Label>Descripción</Label>
@@ -251,11 +273,16 @@ export const ProductPackageModal = ({
                   </Label>
                   <Textarea
                     value={includes}
-                    onChange={(e) => setIncludes(e.target.value)}
+                    onChange={(e) => {
+                      setIncludes(e.target.value);
+                      setMissing((prev) => ({ ...prev, includes: false }));
+                    }}
                     placeholder="Detalle de lo que incluye este producto o servicio..."
                     rows={4}
-                    required
+                    className={missing.includes ? 'border-destructive focus-visible:ring-destructive' : undefined}
+                    aria-invalid={missing.includes}
                   />
+                  {missing.includes ? <p className="text-xs text-destructive">Escribe qué incluye</p> : null}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
@@ -269,10 +296,15 @@ export const ProductPackageModal = ({
                       min={1}
                       step={1}
                       value={price}
-                      onChange={(e) => setPrice(e.target.value)}
+                      onChange={(e) => {
+                        setPrice(e.target.value);
+                        setMissing((prev) => ({ ...prev, price: false }));
+                      }}
                       placeholder="Ej. 1500"
-                      required
+                      className={missing.price ? 'border-destructive focus-visible:ring-destructive' : undefined}
+                      aria-invalid={missing.price}
                     />
+                    {missing.price ? <p className="text-xs text-destructive">Escribe un precio mayor a 0</p> : null}
                   </div>
                   <div className="space-y-2">
                     <Label>Categorías</Label>
@@ -367,7 +399,10 @@ export const ProductPackageModal = ({
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void setChildActive(child, child.active === false);
+                                setChildConfirm({
+                                  child,
+                                  action: child.active === false ? 'reactivate' : 'deactivate',
+                                });
                               }}
                             >
                               {child.active === false ? 'Reactivar' : 'Desactivar'}
@@ -378,7 +413,7 @@ export const ProductPackageModal = ({
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void removeChild(child);
+                                setChildConfirm({ child, action: 'delete' });
                               }}
                             >
                               Eliminar
@@ -417,6 +452,31 @@ export const ProductPackageModal = ({
         availableCategories={availableCategories}
         onClose={() => setChildOpen(false)}
         onSubmit={handleChildSubmit}
+      />
+      <ProductConfirmDialog
+        open={childConfirm !== null}
+        title={
+          childConfirm?.action === 'delete'
+            ? '¿Eliminar subproducto?'
+            : childConfirm?.action === 'reactivate'
+              ? '¿Reactivar subproducto?'
+              : '¿Desactivar subproducto?'
+        }
+        description={
+          childConfirm?.action === 'delete'
+            ? `Se eliminará «${childConfirm.child.title}».`
+            : childConfirm?.action === 'reactivate'
+              ? `Se volverá a ofrecer «${childConfirm.child.title}».`
+              : `«${childConfirm?.child.title}» dejará de ofrecerse en la cotización.`
+        }
+        confirmLabel={
+          childConfirm?.action === 'delete' ? 'Eliminar' : childConfirm?.action === 'reactivate' ? 'Reactivar' : 'Desactivar'
+        }
+        destructive={childConfirm?.action !== 'reactivate'}
+        onOpenChange={(next) => {
+          if (!next) setChildConfirm(null);
+        }}
+        onConfirm={() => void runChildConfirm()}
       />
     </>
   );
