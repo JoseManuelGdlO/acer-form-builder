@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { Category } from '@/types/category';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -63,10 +64,15 @@ export const CategoryManagerModal = ({
     try {
       if (editingId) {
         await onUpdate(editingId, { name: trimmedName, color: color || null });
+        toast.success('Categoría actualizada');
       } else {
         await onCreate({ name: trimmedName, color: color || undefined });
+        toast.success('Categoría creada');
       }
       resetForm();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al guardar la categoría';
+      toast.error(message === 'Insufficient permissions' ? 'No tienes permiso para hacer esta acción' : message);
     } finally {
       setIsSubmitting(false);
     }
@@ -77,8 +83,14 @@ export const CategoryManagerModal = ({
       `¿Seguro que quieres eliminar la categoría "${label}"? No debe estar asignada a productos.`
     );
     if (!confirmed) return;
-    await onDelete(id);
-    if (editingId === id) resetForm();
+    try {
+      await onDelete(id);
+      toast.success('Categoría eliminada');
+      if (editingId === id) resetForm();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al eliminar la categoría';
+      toast.error(message === 'Insufficient permissions' ? 'No tienes permiso para eliminar categorías' : message);
+    }
   };
 
   return (

@@ -1015,13 +1015,20 @@ const Index = () => {
 
     const handleDelete = async (product: Product) => {
       if (!token) {
-        throw new Error('No token available');
+        toast.error('No tienes sesión para eliminar el producto');
+        return;
       }
       const confirmed = window.confirm(
         `¿Seguro que quieres eliminar el producto "${product.title}"?`
       );
       if (!confirmed) return;
-      await deleteProduct(token, product.id);
+      try {
+        await deleteProduct(token, product.id);
+        toast.success('Producto eliminado');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Error al eliminar el producto';
+        toast.error(message === 'Insufficient permissions' ? 'No tienes permiso para eliminar productos' : message);
+      }
     };
 
     const toggleFilterCategory = (key: string) => {
@@ -1129,12 +1136,7 @@ const Index = () => {
                     ? selectedFilterCategories.filter((k) => k !== deletedKey)
                     : selectedFilterCategories;
 
-                  try {
-                    await deleteCategory(token, id);
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : 'Error al eliminar categoría');
-                    return;
-                  }
+                  await deleteCategory(token, id);
 
                   if (affectsActiveFilter) {
                     setSelectedFilterCategories(nextSelectedFilterCategories);

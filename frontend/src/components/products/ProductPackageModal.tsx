@@ -39,6 +39,12 @@ const childKey = (child: ListedChild) => (isDraft(child) ? child.tempId : child.
 const money = (value: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(value);
 
+const actionError = (err: unknown, fallback: string) => {
+  const message = err instanceof Error ? err.message : fallback;
+  if (message === 'Insufficient permissions') return 'No tienes permiso para hacer esta acción';
+  return message || fallback;
+};
+
 interface ProductPackageModalProps {
   open: boolean;
   product?: Product | null;
@@ -115,8 +121,12 @@ export const ProductPackageModal = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const fields = readFields();
-    if (!fields) return;
+    if (!fields) {
+      toast.error('Falta el título, qué incluye o un precio mayor a 0');
+      return;
+    }
     setIsSubmitting(true);
+    const updating = Boolean(savedId);
     try {
       const saved = savedId ? await onUpdate(savedId, fields) : await onCreate(fields);
       setSavedId(saved.id);
@@ -125,9 +135,10 @@ export const ProductPackageModal = ({
         const created = await onCreateSubproduct(saved.id, draft);
         setChildren((prev) => prev.map((child) => (isDraft(child) && child.tempId === draft.tempId ? created : child)));
       }
+      toast.success(updating ? 'Producto actualizado' : 'Producto creado');
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error al guardar el producto');
+      toast.error(actionError(err, 'Error al guardar el producto'));
     } finally {
       setIsSubmitting(false);
     }
@@ -138,22 +149,26 @@ export const ProductPackageModal = ({
       if (editingChild && !isDraft(editingChild)) {
         const updated = await onUpdateSubproduct(editingChild.id, data);
         setChildren((prev) => prev.map((child) => (!isDraft(child) && child.id === editingChild.id ? updated : child)));
+        toast.success('Subproducto actualizado');
         return;
       }
       if (editingChild && isDraft(editingChild)) {
         setChildren((prev) =>
           prev.map((child) => (isDraft(child) && child.tempId === editingChild.tempId ? { ...editingChild, ...data } : child))
         );
+        toast.success('Subproducto actualizado');
         return;
       }
       if (savedId) {
         const created = await onCreateSubproduct(savedId, data);
         setChildren((prev) => [...prev, created]);
+        toast.success('Subproducto creado');
         return;
       }
       setChildren((prev) => [...prev, { tempId: crypto.randomUUID(), ...data }]);
+      toast.success('Subproducto agregado');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error al guardar el subproducto');
+      toast.error(actionError(err, 'Error al guardar el subproducto'));
       throw err;
     }
   };
@@ -169,8 +184,9 @@ export const ProductPackageModal = ({
     try {
       const updated = await onUpdateSubproduct(child.id, { active: next });
       setChildren((prev) => prev.map((item) => (!isDraft(item) && item.id === child.id ? updated : item)));
+      toast.success(next ? 'Subproducto reactivado' : 'Subproducto desactivado');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error al actualizar el subproducto');
+      toast.error(actionError(err, 'Error al actualizar el subproducto'));
     }
   };
 
@@ -179,8 +195,9 @@ export const ProductPackageModal = ({
     try {
       await onDeleteSubproduct(child.id);
       setChildren((prev) => prev.filter((item) => isDraft(item) || item.id !== child.id));
+      toast.success('Subproducto eliminado');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error al eliminar el subproducto');
+      toast.error(actionError(err, 'Error al eliminar el subproducto'));
     }
   };
 
