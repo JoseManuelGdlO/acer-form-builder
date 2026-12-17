@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Product } from '@/types/product';
 import { Category } from '@/types/category';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
+import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
 
 interface ProductFormModalProps {
   open: boolean;
@@ -47,6 +48,8 @@ export const ProductFormModal = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [missing, setMissing] = useState({ title: false, includes: false, price: false });
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const ignoreLeave = useRef(false);
 
   useEffect(() => {
     if (product) {
@@ -59,6 +62,7 @@ export const ProductFormModal = ({
       setPreviewUrl(null);
       setSelectedCategories(Array.isArray(product.categories) ? product.categories : []);
       setMissing({ title: false, includes: false, price: false });
+      setLeaveOpen(false);
     } else {
       setTitle('');
       setDescription('');
@@ -69,6 +73,7 @@ export const ProductFormModal = ({
       setPreviewUrl(null);
       setSelectedCategories([]);
       setMissing({ title: false, includes: false, price: false });
+      setLeaveOpen(false);
     }
   }, [product, open]);
 
@@ -122,7 +127,13 @@ export const ProductFormModal = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && !isSubmitting && onClose()}>
+    <>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o && !isSubmitting && !ignoreLeave.current) setLeaveOpen(true);
+      }}
+    >
       <DialogContent
         overlayClassName="z-[60] bg-background/80 backdrop-blur-sm"
         className="z-[60] max-h-[90vh] overflow-y-auto"
@@ -266,7 +277,7 @@ export const ProductFormModal = ({
           </div>
 
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+            <Button type="button" variant="outline" onClick={() => setLeaveOpen(true)} disabled={isSubmitting}>
               Cancelar
             </Button>
             <Button type="submit" disabled={isSubmitting}>
@@ -276,6 +287,33 @@ export const ProductFormModal = ({
         </form>
       </DialogContent>
     </Dialog>
+    <ProductConfirmDialog
+      open={leaveOpen}
+      title="¿Guardar el subproducto?"
+      description="Si sales ahora, se pierde lo que todavía no está guardado."
+      cancelLabel="Seguir editando"
+      extraLabel="Salir sin guardar"
+      confirmLabel="Guardar"
+      onOpenChange={(next) => {
+        if (next) return;
+        ignoreLeave.current = true;
+        setLeaveOpen(false);
+        window.setTimeout(() => {
+          ignoreLeave.current = false;
+        }, 300);
+      }}
+      onExtra={() => {
+        ignoreLeave.current = true;
+        setLeaveOpen(false);
+        onClose();
+      }}
+      onConfirm={() => {
+        ignoreLeave.current = true;
+        setLeaveOpen(false);
+        void handleSubmit({ preventDefault() {} } as React.FormEvent);
+      }}
+    />
+    </>
   );
 };
 

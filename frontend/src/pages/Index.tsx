@@ -46,6 +46,7 @@ import { Product } from '@/types/product';
 import type { Hotel } from '@/types/hotel';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
+import { notifyDeleted, notifyError } from '@/lib/notify';
 import { useHeaderGlobalSearch } from '@/hooks/useHeaderGlobalSearch';
 import type { HeaderSearchSection } from '@/hooks/useHeaderGlobalSearch';
 import { countGroupsInOperation } from '@/lib/groupsInOperation';
@@ -1021,7 +1022,7 @@ const Index = () => {
     const runProductConfirm = async () => {
       if (!productConfirm) return;
       if (!token) {
-        toast.error('No tienes sesión para esta acción');
+        notifyError('No tienes sesión para esta acción');
         setProductConfirm(null);
         return;
       }
@@ -1030,14 +1031,14 @@ const Index = () => {
       try {
         if (action === 'delete') {
           await deleteProduct(token, product.id);
-          toast.success('Producto eliminado');
+          notifyDeleted('Producto eliminado');
           return;
         }
         await updateProduct(token, product.id, { active: action === 'reactivate' });
         toast.success(action === 'reactivate' ? 'Producto reactivado' : 'Producto desactivado');
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Error al actualizar el producto';
-        toast.error(message === 'Insufficient permissions' ? 'No tienes permiso para hacer esta acción' : message);
+        notifyError(message === 'Insufficient permissions' ? 'No tienes permiso para hacer esta acción' : message);
       }
     };
 
