@@ -14,7 +14,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
-import { imagePayload, ProductImagesField, shotsFromProduct, type ProductShot } from '@/components/products/ProductImagesField';
+import { imagePayload, productFormMark, ProductImagesField, shotsFromProduct, type ProductShot } from '@/components/products/ProductImagesField';
 
 interface ProductFormModalProps {
   open: boolean;
@@ -54,30 +54,29 @@ export const ProductFormModal = ({
   const [missing, setMissing] = useState({ title: false, includes: false, price: false });
   const [leaveOpen, setLeaveOpen] = useState(false);
   const ignoreLeave = useRef(false);
+  const savedMark = useRef('');
 
   useEffect(() => {
     if (open) ignoreLeave.current = false;
-    if (product) {
-      setTitle(product.title);
-      setDescription(product.description ?? '');
-      setRequirements(product.requirements ?? '');
-      setIncludes(product.includes);
-      setPrice(product.price != null ? String(product.price) : '');
-      setShots(shotsFromProduct(product));
-      setSelectedCategories(Array.isArray(product.categories) ? product.categories : []);
-      setMissing({ title: false, includes: false, price: false });
-      setLeaveOpen(false);
-    } else {
-      setTitle('');
-      setDescription('');
-      setRequirements('');
-      setIncludes('');
-      setPrice('');
-      setShots([]);
-      setSelectedCategories([]);
-      setMissing({ title: false, includes: false, price: false });
-      setLeaveOpen(false);
-    }
+    const next = {
+      title: product?.title ?? '',
+      description: product?.description ?? '',
+      requirements: product?.requirements ?? '',
+      includes: product?.includes ?? '',
+      price: product?.price != null ? String(product.price) : '',
+      categories: Array.isArray(product?.categories) ? product.categories : [],
+      shots: shotsFromProduct(product),
+    };
+    setTitle(next.title);
+    setDescription(next.description);
+    setRequirements(next.requirements);
+    setIncludes(next.includes);
+    setPrice(next.price);
+    setShots(next.shots);
+    setSelectedCategories(next.categories);
+    savedMark.current = productFormMark(next);
+    setMissing({ title: false, includes: false, price: false });
+    setLeaveOpen(false);
   }, [product, open]);
 
   const armLeaveGuard = () => {
@@ -85,6 +84,13 @@ export const ProductFormModal = ({
     window.setTimeout(() => {
       ignoreLeave.current = false;
     }, 300);
+  };
+
+  const askLeave = () => {
+    if (isSubmitting || ignoreLeave.current) return;
+    const same = productFormMark({ title, description, requirements, includes, price, categories: selectedCategories, shots }) === savedMark.current;
+    if (same) onClose();
+    else setLeaveOpen(true);
   };
 
   const toggleCategory = (key: string) => {
@@ -130,7 +136,7 @@ export const ProductFormModal = ({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o && !isSubmitting && !ignoreLeave.current) setLeaveOpen(true);
+        if (!o) askLeave();
       }}
     >
       <DialogContent
@@ -263,7 +269,7 @@ export const ProductFormModal = ({
           <ProductImagesField shots={shots} onChange={setShots} />
 
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" onClick={() => setLeaveOpen(true)} disabled={isSubmitting}>
+            <Button type="button" variant="outline" onClick={askLeave} disabled={isSubmitting}>
               Cancelar
             </Button>
             <Button type="submit" disabled={isSubmitting}>

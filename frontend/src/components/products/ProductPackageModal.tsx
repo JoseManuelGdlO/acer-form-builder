@@ -18,7 +18,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
-import { imagePayload, ProductImagesField, shotsFromProduct, type ProductShot } from '@/components/products/ProductImagesField';
+import { imagePayload, productFormMark, ProductImagesField, shotsFromProduct, type ProductShot } from '@/components/products/ProductImagesField';
 import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
 import { Toolbar } from '@/components/layout/Toolbar';
 
@@ -116,6 +116,7 @@ export const ProductPackageModal = ({
   const [comboSaving, setComboSaving] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const ignoreLeave = useRef(false);
+  const savedMark = useRef('');
   const [childQuery, setChildQuery] = useState('');
   const [childStatus, setChildStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [childPack, setChildPack] = useState('');
@@ -128,14 +129,24 @@ export const ProductPackageModal = ({
       return;
     }
     ignoreLeave.current = false;
+    const next = {
+      title: product?.title ?? '',
+      description: product?.description ?? '',
+      requirements: product?.requirements ?? '',
+      includes: product?.includes ?? '',
+      price: product?.price != null ? String(product.price) : '',
+      categories: Array.isArray(product?.categories) ? product.categories : [],
+      shots: shotsFromProduct(product),
+    };
     setSavedId(product?.id ?? null);
-    setTitle(product?.title ?? '');
-    setDescription(product?.description ?? '');
-    setRequirements(product?.requirements ?? '');
-    setIncludes(product?.includes ?? '');
-    setPrice(product?.price != null ? String(product.price) : '');
-    setShots(shotsFromProduct(product));
-    setSelectedCategories(Array.isArray(product?.categories) ? product.categories : []);
+    setTitle(next.title);
+    setDescription(next.description);
+    setRequirements(next.requirements);
+    setIncludes(next.includes);
+    setPrice(next.price);
+    setShots(next.shots);
+    setSelectedCategories(next.categories);
+    savedMark.current = productFormMark(next);
     setChildren(product?.subproducts ?? []);
     setChildOpen(false);
     setEditingChild(null);
@@ -184,6 +195,15 @@ export const ProductPackageModal = ({
     if (!fields) return null;
     const saved = savedId ? await onUpdate(savedId, fields) : await onCreate(fields);
     setSavedId(saved.id);
+    savedMark.current = productFormMark({
+      title,
+      description,
+      requirements,
+      includes,
+      price,
+      categories: selectedCategories,
+      shots,
+    });
     const pending = children.filter(isDraft);
     for (const draft of pending) {
       const created = await onCreateSubproduct(saved.id, draft);
@@ -340,6 +360,22 @@ export const ProductPackageModal = ({
     }, 300);
   };
 
+  const askLeave = () => {
+    if (isSubmitting || childOpen || ignoreLeave.current) return;
+    const sameFields =
+      productFormMark({ title, description, requirements, includes, price, categories: selectedCategories, shots }) ===
+      savedMark.current;
+    const comboTouched = Boolean(
+      comboTier.trim() ||
+        comboIncludes.trim() ||
+        comboZones.trim() ||
+        comboRooms.trim() ||
+        Object.values(comboPrices).some((value) => value.trim())
+    );
+    if (sameFields && !comboTouched) onClose();
+    else setLeaveOpen(true);
+  };
+
   const runChildConfirm = async () => {
     if (!childConfirm) return;
     const { child, action } = childConfirm;
@@ -366,8 +402,8 @@ export const ProductPackageModal = ({
         open={open}
         modal={!childOpen}
         onOpenChange={(next) => {
-          if (next || isSubmitting || childOpen || ignoreLeave.current) return;
-          setLeaveOpen(true);
+          if (next) return;
+          askLeave();
         }}
       >
         <DialogContent
@@ -709,7 +745,7 @@ export const ProductPackageModal = ({
               </div>
             </div>
             <DialogFooter className="border-t border-border px-6 py-4">
-              <Button type="button" variant="outline" onClick={() => setLeaveOpen(true)} disabled={isSubmitting}>
+              <Button type="button" variant="outline" onClick={askLeave} disabled={isSubmitting}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={isSubmitting}>

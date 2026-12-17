@@ -41,6 +41,27 @@ export const imagePayload = (shots: ProductShot[]) => ({
   keepImages: shots.flatMap((shot) => (shot.path ? [shot.path] : [])),
 });
 
+export const productFormMark = (fields: {
+  title: string;
+  description: string;
+  requirements: string;
+  includes: string;
+  price: string;
+  categories: string[];
+  shots: ProductShot[];
+}) =>
+  JSON.stringify({
+    title: fields.title.trim(),
+    description: fields.description.trim(),
+    requirements: fields.requirements.trim(),
+    includes: fields.includes.trim(),
+    price: fields.price.trim(),
+    categories: [...fields.categories].sort(),
+    images: fields.shots.map(
+      (shot) => shot.path ?? `${shot.file?.name}:${shot.file?.size}:${shot.file?.lastModified}`,
+    ),
+  });
+
 export const ProductImagesField = ({
   shots,
   onChange,
