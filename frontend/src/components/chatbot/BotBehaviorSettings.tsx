@@ -1,13 +1,13 @@
-import { BotBehavior } from '@/types/chatbot';
+import { BotBehavior, BotMode } from '@/types/chatbot';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { StatusBadge } from '@/components/layout/StatusBadge';
+import { Switch } from '@/components/ui/switch';
 import { Save } from 'lucide-react';
 
 interface BotBehaviorSettingsProps {
@@ -16,26 +16,110 @@ interface BotBehaviorSettingsProps {
   onFlush?: () => Promise<void>;
 }
 
+const MODE_LABEL: Record<BotMode, string> = {
+  active: 'Activo',
+  test: 'Modo de prueba',
+  inactive: 'Inactivo',
+};
+
+const MODE_COPY: Record<BotMode, string> = {
+  active: 'Responde a todos los mensajes de WhatsApp',
+  test: 'Solo responde a los teléfonos de prueba',
+  inactive: 'Avisa con el mensaje de abajo y no sigue el trámite',
+};
+
+const MODE_TONE: Record<BotMode, 'success' | 'warning' | 'neutral'> = {
+  active: 'success',
+  test: 'warning',
+  inactive: 'neutral',
+};
+
+function modeCopy(mode: BotMode, sendNotice: boolean): string {
+  if (!sendNotice && mode === 'inactive') return 'No responde a los mensajes de WhatsApp';
+  if (!sendNotice && mode === 'test') return 'Solo responde a los teléfonos de prueba. El resto no recibe mensaje.';
+  return MODE_COPY[mode];
+}
+
 export const BotBehaviorSettings = ({ behavior, onUpdate, onFlush }: BotBehaviorSettingsProps) => {
+  const mode = behavior.mode || 'active';
+  const sendNotice = behavior.sendUnavailableMessage !== false;
+
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
           <h2 className="font-display text-lg font-semibold">Estado del bot</h2>
-          <p className="text-xs text-muted-foreground">
-            {behavior.isActive ? 'El bot está activo y respondiendo' : 'El bot está desactivado'}
-          </p>
+          <p className="text-xs text-muted-foreground">{modeCopy(mode, sendNotice)}</p>
         </div>
         <div className="flex items-center gap-3">
-          <StatusBadge tone={behavior.isActive ? 'success' : 'neutral'}>
-            {behavior.isActive ? 'Activo' : 'Inactivo'}
-          </StatusBadge>
-          <Switch
-            checked={behavior.isActive}
-            onCheckedChange={(checked) => onUpdate({ isActive: checked })}
-            aria-label="Activar o desactivar el bot"
-          />
+          <StatusBadge tone={MODE_TONE[mode]}>{MODE_LABEL[mode]}</StatusBadge>
+          <Select
+            value={mode}
+            onValueChange={(value: BotMode) => onUpdate({ mode: value, isActive: value !== 'inactive' })}
+          >
+            <SelectTrigger id="bot-mode" className="w-[200px]" aria-label="Estado del bot">
+              <SelectValue placeholder="Estado" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Activo</SelectItem>
+              <SelectItem value="test">Modo de prueba</SelectItem>
+              <SelectItem value="inactive">Inactivo</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
+      </div>
+
+      {mode === 'test' ? (
+        <div className="mt-5 space-y-2">
+          <Label htmlFor="test-phones" className="text-xs font-medium">
+            Teléfonos de prueba
+          </Label>
+          <Textarea
+            id="test-phones"
+            value={behavior.testPhones}
+            onChange={(e) => onUpdate({ testPhones: e.target.value })}
+            placeholder="Uno por línea. Ej.: 6181556489"
+            rows={3}
+          />
+          <p className="text-xs text-muted-foreground">
+            {(behavior.testPhones ?? '').trim()
+              ? sendNotice
+                ? 'Estos números reciben la respuesta normal. El resto recibe el aviso de abajo.'
+                : 'Estos números reciben la respuesta normal. El resto no recibe mensaje.'
+              : sendNotice
+                ? 'Sin números, todos reciben el aviso de abajo.'
+                : 'Sin números, nadie recibe mensaje.'}
+          </p>
+        </div>
+      ) : null}
+
+      <div className="mt-5 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="unavailable-message" className="text-xs font-medium">
+            Mensaje si está inactivo o en prueba
+          </Label>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">{sendNotice ? 'Activo' : 'Apagado'}</span>
+            <Switch
+              id="unavailable-message-enabled"
+              checked={sendNotice}
+              onCheckedChange={(checked) => onUpdate({ sendUnavailableMessage: checked })}
+              aria-label="Enviar mensaje cuando el bot está inactivo o en prueba"
+            />
+          </div>
+        </div>
+        <Textarea
+          id="unavailable-message"
+          value={behavior.unavailableMessage ?? ''}
+          onChange={(e) => onUpdate({ unavailableMessage: e.target.value })}
+          rows={2}
+          disabled={!sendNotice}
+        />
+        <p className="text-xs text-muted-foreground">
+          {sendNotice
+            ? 'Se envía este texto en lugar de la respuesta del bot. En modo de prueba, los teléfonos de la lista siguen recibiendo la respuesta normal.'
+            : 'Apagado: el bot no responde. En modo de prueba, solo contestan los teléfonos de la lista.'}
+        </p>
       </div>
 
       <div className="mt-5 grid gap-5 md:grid-cols-2">
@@ -112,7 +196,7 @@ export const BotBehaviorSettings = ({ behavior, onUpdate, onFlush }: BotBehavior
             rows={2}
           />
           <p className="text-xs text-muted-foreground">
-            Este mensaje se muestra cuando el bot no encuentra una respuesta en las FAQs.
+            El bot envía este texto tal cual cuando no entiende o no tiene el dato.
           </p>
         </div>
 

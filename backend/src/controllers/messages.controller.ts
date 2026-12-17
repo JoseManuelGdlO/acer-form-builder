@@ -3,7 +3,8 @@ import { body, validationResult } from 'express-validator';
 import type { Transaction } from 'sequelize';
 import sequelize from '../config/database';
 import { config } from '../config/env';
-import { ClientMessage, Client, Conversations } from '../models';
+import { BotBehavior, ClientMessage, Client, Conversations } from '../models';
+import { decideBotReply } from '../services/botReplyPolicy';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { MessageBusinessError } from '../errors/MessageBusinessError';
@@ -130,6 +131,27 @@ const bridgeFailureMessage = (raw: string): string => {
   return trimmed.slice(0, 300);
 };
 
+function respondAfterSend(
+  res: Response,
+  decision: { halt?: boolean; code?: 'BOT_INACTIVE' | 'BOT_TEST_MODE' },
+  body: unknown
+) {
+  if (!decision.halt) {
+    res.status(201).json(body);
+    return;
+  }
+  // 422 para que n8n no siga el trámite después del aviso.
+  res.status(422).json({
+    skipped: true,
+    sent: true,
+    error:
+      decision.code === 'BOT_TEST_MODE'
+        ? 'El bot está en modo de prueba y este teléfono no está en la lista.'
+        : 'El bot está inactivo.',
+    code: decision.code,
+  });
+}
+
 /** n8n: reenvía el texto al bridge (sin ventana 24h) y persiste como addChat (`from: bot`). Opcional ClientMessage si hay un solo titular con ese teléfono. */
 export const sendAndAddToChat = [
   body('phone').isString().notEmpty().withMessage('phone is required'),
@@ -151,6 +173,30 @@ export const sendAndAddToChat = [
       const phone = req.body.phone as string;
       const mensaje = req.body.mensaje as string;
       const messageId = req.body.messageId;
+
+      const bot = await BotBehavior.findOne({ where: { companyId } });
+      const decision = decideBotReply({
+        mode: bot?.mode,
+        isActive: bot?.isActive,
+        testPhones: bot?.testPhones ?? '',
+        phone,
+        mensaje,
+        fallbackMessage: bot?.fallbackMessage ?? '',
+        unavailableMessage: bot?.unavailableMessage ?? '',
+        sendUnavailableMessage: bot?.sendUnavailableMessage !== false,
+      });
+      if (!decision.send) {
+        res.status(422).json({
+          skipped: true,
+          error:
+            decision.code === 'BOT_TEST_MODE'
+              ? 'El bot está en modo de prueba y este teléfono no está en la lista.'
+              : 'El bot está inactivo.',
+          code: decision.code,
+        });
+        return;
+      }
+      const outgoing = decision.mensaje;
 
       const phoneDigits = normalizePhoneDigits(phone);
       const matchedClients = await findPrimaryClientsMatchingPhoneDigits(companyId, phoneDigits);
@@ -179,7 +225,7 @@ export const sendAndAddToChat = [
       } = {
         phoneNumberId,
         to: phone,
-        text: mensaje,
+        text: outgoing,
       };
       if (typeof messageId === 'string' && messageId !== '') {
         bridgeBody.messageId = messageId;
@@ -223,20 +269,20 @@ export const sendAndAddToChat = [
           const record = await recordConversationMessage({
             companyId,
             phone,
-            mensaje,
+            mensaje: outgoing,
             from: 'bot',
             transaction: t,
           });
           const clientMessage = await createInternalMessage({
             companyId,
             clientId: singleClient.id,
-            content: mensaje,
+            content: outgoing,
             sender: 'user',
             senderId: req.user?.id,
             transaction: t,
           });
           await t.commit();
-          res.status(201).json({
+          respondAfterSend(res, decision, {
             ...record.get({ plain: true }),
             clientMessage: clientMessage.get({ plain: true }),
           });
@@ -248,10 +294,10 @@ export const sendAndAddToChat = [
         const record = await recordConversationMessage({
           companyId,
           phone,
-          mensaje,
+          mensaje: outgoing,
           from: 'bot',
         });
-        res.status(201).json(record.get({ plain: true }));
+        respondAfterSend(res, decision, record.get({ plain: true }));
       }
     } catch (error) {
       if (error instanceof MessageBusinessError) {

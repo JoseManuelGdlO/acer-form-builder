@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { config } from '../src/config/env';
 import { sendAndAddToChat } from '../src/controllers/messages.controller';
 import type { AuthRequest } from '../src/middleware/auth.middleware';
-import { Client, Conversations } from '../src/models';
+import { BotBehavior, Client, Conversations } from '../src/models';
 
 const PLAYGROUND_ID = 'wamid.playground.550e8400-e29b-41d4-a716-446655440000';
 const REAL_ID = 'wamid.HBgNNTIxNTUxMTExMTExMxUCABBYEjAxMjM0NTY3ODlBQkNERUY';
@@ -58,12 +58,27 @@ async function invoke(body: Record<string, unknown>, res: ReturnType<typeof crea
 
 describe('POST /api/whatsapp/send body', () => {
   let calls: Array<{ url: string; init: RequestInit }>;
+  let botRow: {
+    mode: string;
+    isActive: boolean;
+    testPhones: string;
+    fallbackMessage: string;
+    unavailableMessage: string;
+  };
 
   beforeEach(() => {
     calls = [];
+    botRow = {
+      mode: 'active',
+      isActive: true,
+      testPhones: '',
+      fallbackMessage: 'Lo siento, no entendí.',
+      unavailableMessage: '',
+    };
     config.bridge.apiToken = 'bridge-token';
     config.bridge.baseUrl = 'http://asistente.test';
     config.bridge.phoneNumberId = '123456789012345';
+    mock.method(BotBehavior, 'findOne', async () => botRow);
     mock.method(Client, 'findAll', async () => []);
     mock.method(Conversations, 'create', async () => ({
       get: () => ({ id: 'conv-1' }),
@@ -141,5 +156,63 @@ describe('POST /api/whatsapp/send body', () => {
     assert.equal(calls[0].url.includes('graph.facebook.com'), false);
     assert.equal(res.statusCode, 404);
     assert.equal((res.body as { code?: string }).code, 'BRIDGE_SEND_FAILED');
+  });
+
+  it('no llama al bridge si el bot está inactivo', async () => {
+    botRow.mode = 'inactive';
+    botRow.isActive = false;
+    global.fetch = async () => {
+      throw new Error('no debía llamar al bridge');
+    };
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, res);
+    assert.equal(res.statusCode, 422);
+    assert.equal((res.body as { code?: string }).code, 'BOT_INACTIVE');
+  });
+
+  it('en inactivo manda el aviso configurado y corta el trámite', async () => {
+    stubFetch(200, { ok: true });
+    botRow.mode = 'inactive';
+    botRow.isActive = false;
+    botRow.unavailableMessage = 'Volvemos en un momento.';
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, res);
+    assert.equal(sentBody().text, 'Volvemos en un momento.');
+    assert.equal(res.statusCode, 422);
+    assert.equal((res.body as { sent?: boolean }).sent, true);
+  });
+
+  it('en modo de prueba solo envía a los teléfonos de la lista', async () => {
+    botRow.mode = 'test';
+    botRow.testPhones = '6180000000';
+    global.fetch = async () => {
+      throw new Error('no debía llamar al bridge');
+    };
+    const blocked = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, blocked);
+    assert.equal(blocked.statusCode, 422);
+    assert.equal((blocked.body as { code?: string }).code, 'BOT_TEST_MODE');
+
+    stubFetch(200, { ok: true });
+    botRow.testPhones = '5511111111';
+    const allowed = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, allowed);
+    assert.equal(sentBody().text, TEXT);
+    assert.equal(allowed.statusCode, 201);
+  });
+
+  it('cambia el texto fijo de no entender por el mensaje configurado', async () => {
+    stubFetch(200, { ok: true });
+    botRow.fallbackMessage = 'No tengo ese dato. Escríbenos al 6180000000.';
+    const res = createRes();
+    await invoke(
+      {
+        phone: PHONE,
+        mensaje:
+          'Para ese dato específico, necesitarías consultarlo con un asesor humano 😊\n¿Te gustaría que te apoyemos con eso?',
+      },
+      res
+    );
+    assert.equal(sentBody().text, 'No tengo ese dato. Escríbenos al 6180000000.');
   });
 });
