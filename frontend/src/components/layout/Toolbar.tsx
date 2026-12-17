@@ -33,7 +33,7 @@ export function Toolbar({
     <div className={cn('mb-5 flex flex-wrap gap-2', className)}>
       <label
         htmlFor={searchId}
-        className="flex min-w-64 flex-1 items-center gap-2 rounded-md border border-input bg-card px-3"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-card px-3"
       >
         <Search className="size-4 text-muted-foreground" aria-hidden />
         <input

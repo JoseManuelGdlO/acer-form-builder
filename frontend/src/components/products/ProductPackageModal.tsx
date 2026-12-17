@@ -380,7 +380,7 @@ export const ProductPackageModal = ({
               <DialogTitle className="font-display">{title.trim() || (product ? 'Editar producto' : 'Nuevo producto')}</DialogTitle>
               <p className="text-sm text-muted-foreground">Configuración del paquete principal y subproductos</p>
             </DialogHeader>
-            <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-4 md:grid-cols-2">
+            <div className="grid min-h-0 w-full min-w-0 flex-1 gap-6 overflow-y-auto px-6 py-4 md:grid-cols-2">
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>
@@ -600,24 +600,18 @@ export const ProductPackageModal = ({
                   </Button>
                 </Card>
               </div>
-              <div className="space-y-3 md:col-span-2">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-display text-base font-semibold">Subproductos incluidos</h3>
-                  <div className="flex items-center gap-3">
-                    <Button type="button" variant="outline" size="sm" onClick={() => openChild(null)}>
-                      <Plus />
-                      Agregar
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
+              <div className="min-w-0 space-y-3 md:col-span-2">
+                <h3 className="font-display text-base font-semibold">
+                  Subproductos incluidos
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
                     {visibleChildren.length === children.length
                       ? `${children.length} ${children.length === 1 ? 'subproducto' : 'subproductos'}`
                       : `${visibleChildren.length} de ${children.length}`}
-                    </span>
-                  </div>
-                </div>
-                <div onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}>
+                  </span>
+                </h3>
+                <div className="min-w-0" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}>
                   <Toolbar
-                    className="mb-0"
+                    className="mb-0 w-full min-w-0 flex-nowrap"
                     search={childQuery}
                     onSearchChange={setChildQuery}
                     placeholder="Buscar por título, zona o precio"
@@ -626,7 +620,7 @@ export const ProductPackageModal = ({
                       value={childStatus}
                       onChange={(e) => setChildStatus(e.target.value as 'all' | 'active' | 'inactive')}
                       aria-label="Estado"
-                      className="h-10 rounded-md border border-input bg-card px-3 text-sm"
+                      className="h-10 max-w-52 shrink-0 rounded-md border border-input bg-card px-3 text-sm"
                     >
                       <option value="all">Todos</option>
                       <option value="active">Activos</option>
@@ -637,7 +631,7 @@ export const ProductPackageModal = ({
                         value={childPack}
                         onChange={(e) => setChildPack(e.target.value)}
                         aria-label="Paquete"
-                        className="h-10 rounded-md border border-input bg-card px-3 text-sm"
+                        className="h-10 max-w-52 shrink-0 rounded-md border border-input bg-card px-3 text-sm"
                       >
                         <option value="">Todos los paquetes</option>
                         {packs.map((pack) => (
@@ -645,6 +639,10 @@ export const ProductPackageModal = ({
                         ))}
                       </select>
                     ) : null}
+                    <Button type="button" onClick={() => openChild(null)}>
+                      <Plus />
+                      Agregar
+                    </Button>
                   </Toolbar>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

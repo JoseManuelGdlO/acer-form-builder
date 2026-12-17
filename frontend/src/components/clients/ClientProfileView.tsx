@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type PointerEvent as ReactPointerEvent } from 'react';
 import { Client, ClientPayment, AmountDueLogEntry, PaymentDeletedLogEntry, Form, InternalAppointment } from '@/types/form';
 import { User as UserOption } from '@/types/user';
 import { Button } from '@/components/ui/button';
@@ -151,6 +151,7 @@ export const ClientProfileView = ({
   const [isRemovingFamilyMember, setIsRemovingFamilyMember] = useState(false);
   const [updatingAdvisorForChildId, setUpdatingAdvisorForChildId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTabId>('resumen');
+  const [chatWidth, setChatWidth] = useState(360);
 
   useEffect(() => {
     setClientSnapshot(client);
@@ -947,6 +948,22 @@ export const ClientProfileView = ({
     }
   };
 
+  const startChatResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startW = chatWidth;
+    const move = (e: PointerEvent) => {
+      const next = startW - (e.clientX - startX);
+      setChatWidth(Math.min(680, Math.max(300, next)));
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+  };
+
   if (isLoading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
@@ -966,7 +983,10 @@ export const ClientProfileView = ({
         Volver a clientes
       </Button>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_360px]">
+      <div
+        className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_var(--chat-w)]"
+        style={{ ['--chat-w' as string]: `${chatWidth}px` }}
+      >
         <div className="min-w-0 space-y-4">
           <Card className="p-5">
             <div className="flex flex-wrap items-center gap-4">
@@ -1339,7 +1359,29 @@ export const ClientProfileView = ({
           ) : null}
         </div>
 
-        <div className="flex h-[520px] min-h-0 flex-col xl:sticky xl:top-6 xl:h-[calc(100vh-8rem)]">
+        <div className="relative flex h-[520px] min-h-0 min-w-0 flex-col xl:sticky xl:top-6 xl:h-[calc(100vh-8rem)]">
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ancho del chat"
+              aria-valuemin={300}
+              aria-valuemax={680}
+              aria-valuenow={chatWidth}
+              tabIndex={0}
+              onPointerDown={startChatResize}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 48 : 24;
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setChatWidth((w) => Math.min(680, w + step));
+                }
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setChatWidth((w) => Math.max(300, w - step));
+                }
+              }}
+              className="absolute -left-3 top-0 z-10 hidden h-full w-1.5 cursor-col-resize rounded-full bg-border hover:bg-primary focus-visible:bg-primary xl:block"
+            />
             {displayClient.parentClientId ? (
               <Card className="h-full border-border/50">
                 <CardHeader className="pb-3">
