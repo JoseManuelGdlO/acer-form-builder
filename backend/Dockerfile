@@ -23,6 +23,10 @@ FROM node:20-alpine AS production
 
 WORKDIR /app
 
+# Las fotos viven aquí. En EasyPanel el volumen del servicio tiene que montarse en esta misma ruta.
+ENV UPLOADS_DIR=/app/uploads
+RUN mkdir -p /app/uploads/products /app/uploads/quote-proposals /app/uploads/pdf-templates
+
 # Copy package files
 COPY package*.json ./
 
