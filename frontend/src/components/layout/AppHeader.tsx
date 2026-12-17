@@ -80,8 +80,8 @@ function TopNavGroup({
           className={cn(
             'h-14 rounded-none border-b-2 px-4 font-display',
             active
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:border-primary/40 hover:text-foreground',
+              ? 'border-accent text-accent'
+              : 'border-transparent text-muted-foreground hover:border-accent/40 hover:text-foreground',
           )}
         >
           {group.label}
@@ -122,8 +122,8 @@ function NavDropdownItem({
     <DropdownMenuItem
       onSelect={() => onNavigate(item.id)}
       className={cn(
-        'group cursor-pointer gap-3 p-3 focus:bg-primary focus:text-primary-foreground data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground',
-        isActive && 'bg-primary/10 text-primary',
+        'group cursor-pointer gap-3 p-3 focus:bg-accent focus:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground',
+        isActive && 'bg-accent/10 text-accent',
       )}
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-foreground">
@@ -138,7 +138,7 @@ function NavDropdownItem({
             </span>
           ) : null}
         </span>
-        <span className="block text-[11px] text-muted-foreground group-focus:text-primary-foreground group-data-[highlighted]:text-primary-foreground">
+        <span className="block text-[11px] text-muted-foreground group-focus:text-accent-foreground group-data-[highlighted]:text-accent-foreground">
           {meta.subtitle}
         </span>
       </span>
@@ -163,8 +163,8 @@ function MobileNavButton({
   return (
     <Button
       type="button"
-      variant={isActive ? 'default' : 'ghost'}
-      className="justify-start"
+      variant="ghost"
+      className={cn('justify-start', isActive && 'bg-accent text-accent-foreground hover:bg-accent/90 hover:text-accent-foreground')}
       onClick={() => onNavigate(item.id)}
     >
       <Icon />

@@ -15,7 +15,14 @@ export const useProductStore = () => {
     includes: p.includes,
     categories: Array.isArray(p.categories) ? p.categories : [],
     price: Number(p.price),
-    imagePath: p.image_path || p.imagePath || null,
+    imagePath: (Array.isArray(p.imagePaths) ? p.imagePaths[0] : null) || p.image_path || p.imagePath || null,
+    imagePaths: Array.isArray(p.imagePaths)
+      ? p.imagePaths
+      : Array.isArray(p.image_paths)
+        ? p.image_paths
+        : (p.image_path || p.imagePath)
+          ? [p.image_path || p.imagePath]
+          : [],
     active: !(p.active === false || p.active === 0 || p.active === '0' || p.active === 'false'),
     subproducts: Array.isArray(p.subproducts) ? p.subproducts.map(mapProduct) : undefined,
     createdAt: new Date(p.created_at || p.createdAt || Date.now()),
@@ -47,6 +54,8 @@ export const useProductStore = () => {
         requirements?: string;
           categories?: string[];
         imageFile?: File | null;
+        imageFiles?: File[];
+        keepImages?: string[];
         parentProductId?: string;
       }
     ) => {
@@ -80,6 +89,8 @@ export const useProductStore = () => {
         requirements?: string;
           categories?: string[];
         imageFile?: File | null;
+        imageFiles?: File[];
+        keepImages?: string[];
         active?: boolean;
       }
     ) => {

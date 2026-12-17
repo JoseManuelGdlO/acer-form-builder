@@ -11,13 +11,14 @@ interface ProductAttributes {
   includes: string;
   price: number;
   imagePath?: string | null;
+  imagePaths?: string[] | null;
   active?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
 interface ProductCreationAttributes
-  extends Optional<ProductAttributes, 'id' | 'imagePath' | 'createdAt' | 'updatedAt'> {}
+  extends Optional<ProductAttributes, 'id' | 'imagePath' | 'imagePaths' | 'createdAt' | 'updatedAt'> {}
 
 export class Product
   extends Model<ProductAttributes, ProductCreationAttributes>
@@ -32,6 +33,7 @@ export class Product
   public includes!: string;
   public price!: number;
   public imagePath?: string | null;
+  public imagePaths?: string[] | null;
   public active!: boolean;
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -84,6 +86,10 @@ Product.init(
     },
     imagePath: {
       type: DataTypes.STRING(512),
+      allowNull: true,
+    },
+    imagePaths: {
+      type: DataTypes.JSON,
       allowNull: true,
     },
     active: {

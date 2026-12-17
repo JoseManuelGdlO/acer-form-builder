@@ -1,9 +1,11 @@
 import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import { Op } from 'sequelize';
+import fs from 'fs';
 import path from 'path';
 import { Product, ProductCategory } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { config } from '../config/env';
 
 function normalizeCategoryKey(input: string): string | null {
   const v = String(input || '')
@@ -57,11 +59,58 @@ function productInclude() {
   ];
 }
 
+function currentImages(product: { imagePath?: string | null; imagePaths?: unknown }): string[] {
+  const stored = product.imagePaths;
+  if (Array.isArray(stored) && stored.length) {
+    return stored.filter((item): item is string => typeof item === 'string');
+  }
+  return product.imagePath ? [product.imagePath] : [];
+}
+
+function safeProductImage(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const normalized = path.normalize(value).replace(/\\/g, '/');
+  if (!normalized.startsWith('products/') || normalized.includes('..')) return null;
+  return normalized;
+}
+
+function uploadedImages(req: AuthRequest): string[] {
+  const bag = (req as AuthRequest & { files?: { images?: Express.Multer.File[]; image?: Express.Multer.File[] } }).files;
+  const files = [...(bag?.images ?? []), ...(bag?.image ?? [])];
+  return files.map((file) => `products/${path.basename(file.filename)}`);
+}
+
+function dropImageFile(relative: string) {
+  const base = path.resolve(path.isAbsolute(config.uploadsDir) ? config.uploadsDir : path.join(process.cwd(), config.uploadsDir));
+  const abs = path.resolve(base, relative);
+  if (!abs.startsWith(`${base}${path.sep}`)) return;
+  fs.unlink(abs, () => undefined);
+}
+
+function nextImages(current: string[], keepRaw: unknown, added: string[]) {
+  let parsed: unknown = keepRaw;
+  if (typeof keepRaw === 'string') {
+    parsed = keepRaw.trim() ? JSON.parse(keepRaw) : [];
+  }
+  const keep = (Array.isArray(parsed) ? parsed : [])
+    .map(safeProductImage)
+    .filter((item): item is string => item !== null && current.includes(item));
+  const combined = [...keep, ...added];
+  const next = combined.slice(0, 5);
+  for (const gone of [...current.filter((item) => !next.includes(item)), ...combined.slice(5)]) {
+    if (!next.includes(gone)) dropImageFile(gone);
+  }
+  return next;
+}
+
 function serializeProduct(product: any): any {
   const j = product?.toJSON ? product.toJSON() : product;
   if (!j) return j;
   if (!Array.isArray(j.categories)) j.categories = [];
   j.categories = j.categories.map((c: any) => c.category).filter(Boolean);
+  const images = currentImages(j);
+  j.imagePaths = images;
+  j.imagePath = images[0] ?? null;
   if (Array.isArray(j.subproducts)) {
     j.subproducts = j.subproducts
       .map(serializeProduct)
@@ -159,14 +208,7 @@ export const createProduct = [
       }
       const normalizedCategories = normalizeCategoriesInput(req.body.categories);
 
-      let imagePath: string | undefined;
-      const file = (req as any).file as Express.Multer.File | undefined;
-      if (file) {
-        const relativePath = path
-          .normalize(path.join('products', path.basename(file.filename)))
-          .replace(/\\/g, '/');
-        imagePath = relativePath;
-      }
+      const imagePaths = uploadedImages(req).slice(0, 5);
 
       const product = await Product.create({
         companyId,
@@ -176,7 +218,8 @@ export const createProduct = [
         price: parseInt(price, 10),
         description: description ?? null,
         requirements: requirements ?? null,
-        imagePath: imagePath ?? null,
+        imagePath: imagePaths[0] ?? null,
+        imagePaths,
       });
 
       if (Array.isArray(normalizedCategories) && normalizedCategories.length > 0) {
@@ -246,12 +289,17 @@ export const updateProduct = [
         updates.active = req.body.active === true || req.body.active === 'true';
       }
 
-      const file = (req as any).file as Express.Multer.File | undefined;
-      if (file) {
-        const relativePath = path
-          .normalize(path.join('products', path.basename(file.filename)))
-          .replace(/\\/g, '/');
-        updates.imagePath = relativePath;
+      const added = uploadedImages(req);
+      if (req.body.keepImages !== undefined || added.length > 0) {
+        let images: string[];
+        try {
+          images = nextImages(currentImages(product), req.body.keepImages, added);
+        } catch {
+          res.status(400).json({ error: 'Imágenes inválidas' });
+          return;
+        }
+        updates.imagePaths = images;
+        updates.imagePath = images[0] ?? null;
       }
 
       const categoriesProvided = req.body.categories !== undefined;

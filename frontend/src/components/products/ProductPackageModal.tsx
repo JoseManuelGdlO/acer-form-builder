@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Plus } from 'lucide-react';
+import { Box, ChevronDown, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { notifyDeleted, notifyError, notifySaved } from '@/lib/notify';
 import { Product } from '@/types/product';
@@ -18,6 +18,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { ProductFormModal } from '@/components/products/ProductFormModal';
+import { imagePayload, ProductImagesField, shotsFromProduct, type ProductShot } from '@/components/products/ProductImagesField';
 import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
 import { Toolbar } from '@/components/layout/Toolbar';
 
@@ -28,7 +29,8 @@ type ProductFields = {
   description?: string;
   requirements?: string;
   categories?: string[];
-  imageFile?: File | null;
+  imageFiles?: File[];
+  keepImages?: string[];
 };
 
 type DraftSubproduct = ProductFields & { tempId: string };
@@ -95,8 +97,7 @@ export const ProductPackageModal = ({
   const [requirements, setRequirements] = useState('');
   const [includes, setIncludes] = useState('');
   const [price, setPrice] = useState('');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [shots, setShots] = useState<ProductShot[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [children, setChildren] = useState<ListedChild[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -133,8 +134,7 @@ export const ProductPackageModal = ({
     setRequirements(product?.requirements ?? '');
     setIncludes(product?.includes ?? '');
     setPrice(product?.price != null ? String(product.price) : '');
-    setImageFile(null);
-    setPreviewUrl(null);
+    setShots(shotsFromProduct(product));
     setSelectedCategories(Array.isArray(product?.categories) ? product.categories : []);
     setChildren(product?.subproducts ?? []);
     setChildOpen(false);
@@ -175,7 +175,7 @@ export const ProductPackageModal = ({
       description: description.trim() || undefined,
       requirements: requirements.trim() || undefined,
       categories: selectedCategories,
-      imageFile,
+      ...imagePayload(shots),
     };
   };
 
@@ -496,23 +496,7 @@ export const ProductPackageModal = ({
                     )}
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label>Imagen promocional</Label>
-                  <Input
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    className="!bg-[hsl(var(--card))]"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      setImageFile(file);
-                      setPreviewUrl(file ? URL.createObjectURL(file) : null);
-                    }}
-                  />
-                  <p className="text-xs text-muted-foreground">PNG o JPG hasta 5 MB</p>
-                  {previewUrl && (
-                    <img src={previewUrl} alt="Vista previa" className="h-32 w-full rounded-md border border-border object-cover" />
-                  )}
-                </div>
+                <ProductImagesField shots={shots} onChange={setShots} fileClassName="!bg-[hsl(var(--card))]" />
               </div>
               <div className="space-y-3">
                 <Card className="space-y-3 p-4 shadow-none">
@@ -616,28 +600,34 @@ export const ProductPackageModal = ({
                     onSearchChange={setChildQuery}
                     placeholder="Buscar por título, zona o precio"
                   >
-                    <select
-                      value={childStatus}
-                      onChange={(e) => setChildStatus(e.target.value as 'all' | 'active' | 'inactive')}
-                      aria-label="Estado"
-                      className="h-10 max-w-52 shrink-0 rounded-md border border-input bg-card px-3 text-sm"
-                    >
-                      <option value="all">Todos</option>
-                      <option value="active">Activos</option>
-                      <option value="inactive">Inactivos</option>
-                    </select>
-                    {packs.length > 1 ? (
+                    <div className="relative shrink-0">
                       <select
-                        value={childPack}
-                        onChange={(e) => setChildPack(e.target.value)}
-                        aria-label="Paquete"
-                        className="h-10 max-w-52 shrink-0 rounded-md border border-input bg-card px-3 text-sm"
+                        value={childStatus}
+                        onChange={(e) => setChildStatus(e.target.value as 'all' | 'active' | 'inactive')}
+                        aria-label="Estado"
+                        className="h-10 max-w-52 appearance-none rounded-md border border-input bg-card pl-3 pr-8 text-sm"
                       >
-                        <option value="">Todos los paquetes</option>
-                        {packs.map((pack) => (
-                          <option key={pack} value={pack}>{pack}</option>
-                        ))}
+                        <option value="all">Todos</option>
+                        <option value="active">Activos</option>
+                        <option value="inactive">Inactivos</option>
                       </select>
+                      <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    </div>
+                    {packs.length > 1 ? (
+                      <div className="relative shrink-0">
+                        <select
+                          value={childPack}
+                          onChange={(e) => setChildPack(e.target.value)}
+                          aria-label="Paquete"
+                          className="h-10 max-w-52 appearance-none rounded-md border border-input bg-card pl-3 pr-8 text-sm"
+                        >
+                          <option value="">Todos los paquetes</option>
+                          {packs.map((pack) => (
+                            <option key={pack} value={pack}>{pack}</option>
+                          ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                      </div>
                     ) : null}
                     <Button type="button" onClick={() => openChild(null)}>
                       <Plus />

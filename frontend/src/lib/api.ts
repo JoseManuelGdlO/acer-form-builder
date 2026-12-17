@@ -1764,6 +1764,8 @@ class ApiClient {
       requirements?: string;
       categories?: string[];
       imageFile?: File | null;
+      imageFiles?: File[];
+      keepImages?: string[];
       parentProductId?: string;
     },
     token?: string | null
@@ -1785,9 +1787,9 @@ class ApiClient {
         }
       }
     }
-    if (data.imageFile) {
-      formData.append('image', data.imageFile);
-    }
+    if (data.keepImages !== undefined) formData.append('keepImages', JSON.stringify(data.keepImages));
+    for (const file of data.imageFiles ?? []) formData.append('images', file);
+    if (data.imageFile) formData.append('image', data.imageFile);
 
     return this.request<any>('/products', {
       method: 'POST',
@@ -1808,6 +1810,8 @@ class ApiClient {
       requirements?: string;
       categories?: string[];
       imageFile?: File | null;
+      imageFiles?: File[];
+      keepImages?: string[];
       active?: boolean;
     },
     token?: string | null
@@ -1828,9 +1832,9 @@ class ApiClient {
         }
       }
     }
-    if (data.imageFile) {
-      formData.append('image', data.imageFile);
-    }
+    if (data.keepImages !== undefined) formData.append('keepImages', JSON.stringify(data.keepImages));
+    for (const file of data.imageFiles ?? []) formData.append('images', file);
+    if (data.imageFile) formData.append('image', data.imageFile);
 
     return this.request<any>(`/products/${id}`, {
       method: 'PUT',

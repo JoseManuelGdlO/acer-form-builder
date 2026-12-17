@@ -49,8 +49,12 @@ router.get('/', productsController.getAllProducts);
 router.get('/by-category', productsController.getProductsByCategories);
 router.get('/title/:title', productsController.getProductByTitle);
 router.get('/:id', productsController.getProductById);
-router.post('/', requireAnyPermission('products.create'), upload.single('image'), productsController.createProduct);
-router.put('/:id', requireAnyPermission('products.update'), upload.single('image'), productsController.updateProduct);
+const productImages = upload.fields([
+  { name: 'images', maxCount: 5 },
+  { name: 'image', maxCount: 1 },
+]);
+router.post('/', requireAnyPermission('products.create'), productImages, productsController.createProduct);
+router.put('/:id', requireAnyPermission('products.update'), productImages, productsController.updateProduct);
 router.delete('/:id', requireAnyPermission('products.delete'), productsController.deleteProduct);
 
 export default router;

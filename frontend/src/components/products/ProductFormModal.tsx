@@ -14,10 +14,14 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { ProductConfirmDialog } from '@/components/products/ProductConfirmDialog';
+import { imagePayload, ProductImagesField, shotsFromProduct, type ProductShot } from '@/components/products/ProductImagesField';
 
 interface ProductFormModalProps {
   open: boolean;
-  product?: Pick<Product, 'title' | 'includes' | 'price' | 'description' | 'requirements' | 'categories'> | null;
+  product?: (Pick<Product, 'title' | 'includes' | 'price' | 'description' | 'requirements' | 'categories' | 'imagePath' | 'imagePaths'> & {
+    imageFiles?: File[];
+    keepImages?: string[];
+  }) | null;
   onClose: () => void;
   availableCategories?: Category[];
   onSubmit: (data: {
@@ -27,7 +31,8 @@ interface ProductFormModalProps {
     description?: string;
     requirements?: string;
     categories?: string[];
-    imageFile?: File | null;
+    imageFiles?: File[];
+    keepImages?: string[];
   }) => Promise<void>;
 }
 
@@ -43,8 +48,7 @@ export const ProductFormModal = ({
   const [requirements, setRequirements] = useState('');
   const [includes, setIncludes] = useState('');
   const [price, setPrice] = useState('');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [shots, setShots] = useState<ProductShot[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [missing, setMissing] = useState({ title: false, includes: false, price: false });
@@ -59,8 +63,7 @@ export const ProductFormModal = ({
       setRequirements(product.requirements ?? '');
       setIncludes(product.includes);
       setPrice(product.price != null ? String(product.price) : '');
-      setImageFile(null);
-      setPreviewUrl(null);
+      setShots(shotsFromProduct(product));
       setSelectedCategories(Array.isArray(product.categories) ? product.categories : []);
       setMissing({ title: false, includes: false, price: false });
       setLeaveOpen(false);
@@ -70,8 +73,7 @@ export const ProductFormModal = ({
       setRequirements('');
       setIncludes('');
       setPrice('');
-      setImageFile(null);
-      setPreviewUrl(null);
+      setShots([]);
       setSelectedCategories([]);
       setMissing({ title: false, includes: false, price: false });
       setLeaveOpen(false);
@@ -83,17 +85,6 @@ export const ProductFormModal = ({
     window.setTimeout(() => {
       ignoreLeave.current = false;
     }, 300);
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] ?? null;
-    setImageFile(file);
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-    } else {
-      setPreviewUrl(null);
-    }
   };
 
   const toggleCategory = (key: string) => {
@@ -126,7 +117,7 @@ export const ProductFormModal = ({
         description: trimmedDescription || undefined,
         requirements: trimmedRequirements || undefined,
         categories: selectedCategories,
-        imageFile,
+        ...imagePayload(shots),
       });
       onClose();
     } finally {
@@ -269,20 +260,7 @@ export const ProductFormModal = ({
               </p>
             )}
           </div>
-          <div className="space-y-2">
-            <Label>Imagen promocional</Label>
-            <Input type="file" accept="image/*" onChange={handleFileChange} />
-            {previewUrl && (
-              <div className="mt-2">
-                <p className="text-xs text-muted-foreground mb-1">Vista previa:</p>
-                <img
-                  src={previewUrl}
-                  alt="Vista previa"
-                  className="h-32 w-full rounded-md border border-border object-cover"
-                />
-              </div>
-            )}
-          </div>
+          <ProductImagesField shots={shots} onChange={setShots} />
 
           <DialogFooter className="mt-4">
             <Button type="button" variant="outline" onClick={() => setLeaveOpen(true)} disabled={isSubmitting}>

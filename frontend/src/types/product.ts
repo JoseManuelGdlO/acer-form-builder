@@ -8,6 +8,7 @@ export interface Product {
   categories?: string[];
   price: number;
   imagePath?: string | null;
+  imagePaths?: string[];
   active?: boolean;
   subproducts?: Product[];
   createdAt: Date;
