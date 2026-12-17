@@ -259,6 +259,7 @@ export const updateProduct = [
 
       await product.update(updates);
 
+      // Solo el padre propaga el estado: un subproducto no tiene hijos que actualizar.
       if (typeof updates.active === 'boolean' && !product.parentProductId) {
         await Product.update(
           { active: updates.active },

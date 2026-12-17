@@ -20,7 +20,7 @@ interface ProductCardProps {
   readOnly?: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onToggleActive: () => void;
+  onToggleActive?: () => void;
 }
 
 function formatPrice(price: number): string {
@@ -91,9 +91,11 @@ export const ProductCard = ({
                     <Pencil className="mr-2 size-4" />
                     Editar
                   </DropdownMenuItem>
-                  <DropdownMenuItem data-no-view="true" onClick={onToggleActive}>
-                    {product.active === false ? 'Reactivar' : 'Desactivar'}
-                  </DropdownMenuItem>
+                  {onToggleActive ? (
+                    <DropdownMenuItem data-no-view="true" onClick={onToggleActive}>
+                      {product.active === false ? 'Reactivar' : 'Desactivar'}
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     data-no-view="true"

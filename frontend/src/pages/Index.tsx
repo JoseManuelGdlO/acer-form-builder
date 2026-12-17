@@ -1037,8 +1037,20 @@ const Index = () => {
         await updateProduct(token, product.id, { active: action === 'reactivate' });
         toast.success(action === 'reactivate' ? 'Producto reactivado' : 'Producto desactivado');
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Error al actualizar el producto';
-        notifyError(message === 'Insufficient permissions' ? 'No tienes permiso para hacer esta acción' : message);
+        const fallback =
+          action === 'delete'
+            ? 'No se pudo eliminar el producto'
+            : action === 'reactivate'
+              ? 'No se pudo reactivar el producto'
+              : 'No se pudo desactivar el producto';
+        const raw = err instanceof Error ? err.message : '';
+        const message =
+          raw === 'Insufficient permissions'
+            ? 'No tienes permiso para hacer esta acción'
+            : !raw || raw === 'Internal server error'
+              ? fallback
+              : raw;
+        notifyError(message);
       }
     };
 

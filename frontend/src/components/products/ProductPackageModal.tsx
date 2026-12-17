@@ -120,7 +120,13 @@ export const ProductPackageModal = ({
   const [childPack, setChildPack] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setChildConfirm(null);
+      setLeaveOpen(false);
+      setChildOpen(false);
+      return;
+    }
+    ignoreLeave.current = false;
     setSavedId(product?.id ?? null);
     setTitle(product?.title ?? '');
     setDescription(product?.description ?? '');
@@ -327,6 +333,13 @@ export const ProductPackageModal = ({
     }
   };
 
+  const armLeaveGuard = () => {
+    ignoreLeave.current = true;
+    window.setTimeout(() => {
+      ignoreLeave.current = false;
+    }, 300);
+  };
+
   const runChildConfirm = async () => {
     if (!childConfirm) return;
     const { child, action } = childConfirm;
@@ -384,7 +397,7 @@ export const ProductPackageModal = ({
                     className={missing.title ? 'border-destructive !bg-[hsl(var(--card))] focus-visible:ring-destructive' : '!bg-[hsl(var(--card))]'}
                     aria-invalid={missing.title}
                   />
-                  {missing.title ? <p className="text-xs text-destructive">Escribe el título</p> : null}
+                  {missing.title ? <p className="text-xs text-destructive">Escribe el título. No puede ir vacío.</p> : null}
                 </div>
                 <div className="space-y-2">
                   <Label>Descripción</Label>
@@ -425,7 +438,7 @@ export const ProductPackageModal = ({
                     className={missing.includes ? 'border-destructive !bg-[hsl(var(--card))] focus-visible:ring-destructive' : '!bg-[hsl(var(--card))]'}
                     aria-invalid={missing.includes}
                   />
-                  {missing.includes ? <p className="text-xs text-destructive">Escribe qué incluye</p> : null}
+                  {missing.includes ? <p className="text-xs text-destructive">Describe qué incluye. No puede ir vacío.</p> : null}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
@@ -447,7 +460,7 @@ export const ProductPackageModal = ({
                       className={missing.price ? 'border-destructive !bg-[hsl(var(--card))] focus-visible:ring-destructive' : '!bg-[hsl(var(--card))]'}
                       aria-invalid={missing.price}
                     />
-                    {missing.price ? <p className="text-xs text-destructive">Escribe un precio mayor a 0</p> : null}
+                    {missing.price ? <p className="text-xs text-destructive">Ingresa un precio válido y mayor a 0.</p> : null}
                   </div>
                   <div className="space-y-2">
                     <Label>Categorías</Label>
@@ -760,19 +773,16 @@ export const ProductPackageModal = ({
         confirmLabel="Guardar"
         onOpenChange={(next) => {
           if (next) return;
-          ignoreLeave.current = true;
+          armLeaveGuard();
           setLeaveOpen(false);
-          window.setTimeout(() => {
-            ignoreLeave.current = false;
-          }, 300);
         }}
         onExtra={() => {
-          ignoreLeave.current = true;
+          armLeaveGuard();
           setLeaveOpen(false);
           onClose();
         }}
         onConfirm={() => {
-          ignoreLeave.current = true;
+          armLeaveGuard();
           setLeaveOpen(false);
           void saveAndClose();
         }}
