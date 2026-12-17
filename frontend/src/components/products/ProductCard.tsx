@@ -20,6 +20,7 @@ interface ProductCardProps {
   readOnly?: boolean;
   onEdit: () => void;
   onDelete: () => void;
+  onToggleActive?: () => void;
 }
 
 function formatPrice(price: number): string {
@@ -37,6 +38,7 @@ export const ProductCard = ({
   readOnly = false,
   onEdit,
   onDelete,
+  onToggleActive,
 }: ProductCardProps) => {
   const detail = product.description?.trim() || product.includes;
   const categories = Array.isArray(product.categories) ? product.categories : [];
@@ -52,7 +54,7 @@ export const ProductCard = ({
     <Card
       className={`overflow-hidden border-border p-0 shadow-sm transition-colors hover:border-primary/30 ${
         readOnly ? '' : 'group cursor-pointer'
-      }`}
+      } ${product.active === false ? 'opacity-50' : ''}`}
     >
       <CardContent className="p-0" onClick={handleCardClick}>
         {imageUrl ? (
@@ -89,6 +91,11 @@ export const ProductCard = ({
                     <Pencil className="mr-2 size-4" />
                     Editar
                   </DropdownMenuItem>
+                  {onToggleActive ? (
+                    <DropdownMenuItem data-no-view="true" onClick={onToggleActive}>
+                      {product.active === false ? 'Reactivar' : 'Desactivar'}
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     data-no-view="true"

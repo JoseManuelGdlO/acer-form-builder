@@ -11,6 +11,10 @@ interface BotBehaviorAttributes {
   fallbackMessage: string;
   responseDelay: number;
   isActive: boolean;
+  mode: 'active' | 'inactive' | 'test';
+  testPhones: string | null;
+  unavailableMessage: string;
+  sendUnavailableMessage: boolean;
   branchesText: string | null;
   socialLinks: string | null;
   contactPhone: string | null;
@@ -21,7 +25,16 @@ interface BotBehaviorAttributes {
 interface BotBehaviorCreationAttributes
   extends Optional<
     BotBehaviorAttributes,
-    'id' | 'createdAt' | 'updatedAt' | 'branchesText' | 'socialLinks' | 'contactPhone'
+    | 'id'
+    | 'createdAt'
+    | 'updatedAt'
+    | 'branchesText'
+    | 'socialLinks'
+    | 'contactPhone'
+    | 'mode'
+    | 'testPhones'
+    | 'unavailableMessage'
+    | 'sendUnavailableMessage'
   > {}
 
 export class BotBehavior extends Model<BotBehaviorAttributes, BotBehaviorCreationAttributes> implements BotBehaviorAttributes {
@@ -34,6 +47,10 @@ export class BotBehavior extends Model<BotBehaviorAttributes, BotBehaviorCreatio
   public fallbackMessage!: string;
   public responseDelay!: number;
   public isActive!: boolean;
+  public mode!: 'active' | 'inactive' | 'test';
+  public testPhones!: string | null;
+  public unavailableMessage!: string;
+  public sendUnavailableMessage!: boolean;
   public branchesText!: string | null;
   public socialLinks!: string | null;
   public contactPhone!: string | null;
@@ -88,6 +105,25 @@ BotBehavior.init(
       type: DataTypes.BOOLEAN,
       defaultValue: true,
       allowNull: false,
+    },
+    mode: {
+      type: DataTypes.STRING(16),
+      defaultValue: 'active',
+      allowNull: false,
+    },
+    testPhones: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    unavailableMessage: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: 'Por ahora el asistente no está disponible. Un asesor te atenderá en cuanto pueda.',
+    },
+    sendUnavailableMessage: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
     },
     branchesText: {
       type: DataTypes.TEXT,

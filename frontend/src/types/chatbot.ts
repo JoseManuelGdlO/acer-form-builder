@@ -9,6 +9,8 @@ export interface FAQ {
   updatedAt: Date;
 }
 
+export type BotMode = 'active' | 'inactive' | 'test';
+
 export interface BotBehavior {
   name: string;
   greeting: string;
@@ -17,6 +19,10 @@ export interface BotBehavior {
   fallbackMessage: string;
   responseDelay: number; // en milisegundos
   isActive: boolean;
+  mode: BotMode;
+  testPhones: string;
+  unavailableMessage: string;
+  sendUnavailableMessage: boolean;
   branchesText: string;
   socialLinks: string;
   contactPhone: string;
@@ -30,6 +36,10 @@ export const DEFAULT_BOT_BEHAVIOR: BotBehavior = {
   fallbackMessage: 'Lo siento, no tengo información sobre esa consulta. Por favor, contacta a nuestro equipo de soporte para más ayuda.',
   responseDelay: 500,
   isActive: true,
+  mode: 'active',
+  testPhones: '',
+  unavailableMessage: 'Por ahora el asistente no está disponible. Un asesor te atenderá en cuanto pueda.',
+  sendUnavailableMessage: true,
   branchesText: '',
   socialLinks: '',
   contactPhone: '',

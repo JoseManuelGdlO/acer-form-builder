@@ -692,10 +692,7 @@ export const ClientList = ({
         )}
 
         {pagination.totalPages > 0 && (
-          <div className="flex items-center justify-between pt-5">
-            <p className="text-sm text-muted-foreground">
-              Página {pagination.page} de {pagination.totalPages} — {pagination.total} clientes
-            </p>
+          <div className="flex flex-wrap items-center gap-3 pt-5">
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -716,6 +713,9 @@ export const ClientList = ({
                 Siguiente
               </Button>
             </div>
+            <p className="text-sm text-muted-foreground">
+              Página {pagination.page} de {pagination.totalPages} — {pagination.total} clientes
+            </p>
           </div>
         )}
 

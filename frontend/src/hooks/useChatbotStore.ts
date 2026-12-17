@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { FAQ, BotBehavior, DEFAULT_BOT_BEHAVIOR } from '@/types/chatbot';
+import { FAQ, BotBehavior, BotMode, DEFAULT_BOT_BEHAVIOR } from '@/types/chatbot';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -32,6 +32,14 @@ function normalizeBotBehavior(raw: Record<string, unknown>): BotBehavior {
       ? toneRaw
       : 'professional';
 
+  const modeRaw = raw.mode;
+  const mode: BotMode =
+    modeRaw === 'active' || modeRaw === 'inactive' || modeRaw === 'test'
+      ? modeRaw
+      : raw.isActive === false || raw.is_active === false
+        ? 'inactive'
+        : 'active';
+
   return {
     name: strField(raw, 'name', 'name') || DEFAULT_BOT_BEHAVIOR.name,
     greeting: strField(raw, 'greeting', 'greeting') || DEFAULT_BOT_BEHAVIOR.greeting,
@@ -40,7 +48,14 @@ function normalizeBotBehavior(raw: Record<string, unknown>): BotBehavior {
     fallbackMessage:
       strField(raw, 'fallbackMessage', 'fallback_message') || DEFAULT_BOT_BEHAVIOR.fallbackMessage,
     responseDelay: Number(raw.responseDelay ?? raw.response_delay ?? 500),
-    isActive: Boolean(raw.isActive ?? raw.is_active ?? true),
+    isActive: mode !== 'inactive',
+    mode,
+    testPhones: strField(raw, 'testPhones', 'test_phones'),
+    unavailableMessage:
+      raw.unavailableMessage == null && raw.unavailable_message == null
+        ? DEFAULT_BOT_BEHAVIOR.unavailableMessage
+        : strField(raw, 'unavailableMessage', 'unavailable_message'),
+    sendUnavailableMessage: (raw.sendUnavailableMessage ?? raw.send_unavailable_message) !== false,
     branchesText: strField(raw, 'branchesText', 'branches_text'),
     socialLinks: strField(raw, 'socialLinks', 'social_links'),
     contactPhone: strField(raw, 'contactPhone', 'contact_phone'),
@@ -55,7 +70,11 @@ function botBehaviorToPayload(b: BotBehavior) {
     tone: b.tone,
     fallbackMessage: b.fallbackMessage,
     responseDelay: b.responseDelay,
-    isActive: b.isActive,
+    isActive: b.mode !== 'inactive',
+    mode: b.mode,
+    testPhones: b.testPhones,
+    unavailableMessage: b.unavailableMessage,
+    sendUnavailableMessage: b.sendUnavailableMessage,
     branchesText: b.branchesText,
     socialLinks: b.socialLinks,
     contactPhone: b.contactPhone,
