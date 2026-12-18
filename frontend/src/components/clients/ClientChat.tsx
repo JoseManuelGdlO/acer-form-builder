@@ -4,8 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MessageCircle, PauseCircle, PlayCircle, Send, User } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, isToday, isYesterday } from 'date-fns';
 import { es } from 'date-fns/locale';
+
+function dayLabel(date: Date): string {
+  if (isToday(date)) return 'Hoy';
+  if (isYesterday(date)) return 'Ayer';
+  return format(date, 'd MMM yyyy', { locale: es });
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return format(a, 'yyyy-MM-dd') === format(b, 'yyyy-MM-dd');
+}
 
 export interface ChatMessage {
   id: string;
@@ -104,9 +114,17 @@ export const ClientChat = ({
             </div>
           ) : (
             <div className="space-y-4">
-              {messages.map((message) => (
+              {messages.map((message, index) => {
+                const previous = messages[index - 1];
+                const showDay = !previous || !sameDay(previous.timestamp, message.timestamp);
+                return (
+                <div key={message.id}>
+                  {showDay ? (
+                    <p className="pb-3 text-center text-xs font-medium text-muted-foreground">
+                      {dayLabel(message.timestamp)}
+                    </p>
+                  ) : null}
                 <div
-                  key={message.id}
                   className={`flex gap-3 ${
                     message.sender === 'agent' ? 'flex-row-reverse' : ''
                   }`}
@@ -133,7 +151,9 @@ export const ClientChat = ({
                     </span>
                   </div>
                 </div>
-              ))}
+                </div>
+                );
+              })}
             </div>
           )}
         </ScrollArea>
