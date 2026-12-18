@@ -4781,6 +4781,18 @@
                   "isActive": {
                     "type": "boolean"
                   },
+                  "mode": {
+                    "type": "boolean"
+                  },
+                  "testPhones": {
+                    "type": "boolean"
+                  },
+                  "unavailableMessage": {
+                    "type": "boolean"
+                  },
+                  "sendUnavailableMessage": {
+                    "type": "boolean"
+                  },
                   "branchesText": {
                     "type": "string"
                   },

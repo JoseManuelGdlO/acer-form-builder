@@ -4,7 +4,17 @@ import { Conversations, Client } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { createCompanyNotification } from './notifications.controller';
-import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import {
+  recordConversationMessage,
+  setConversationPaused,
+} from '../services/conversationsPersistence.service';
+import { HANDOFF_NOTICE, RESUME_NOTICE } from '../services/botReplyPolicy';
+import { SANDBOX_PHONE, isSandboxPhone } from '../services/botSandbox';
+import {
+  findActiveWhatsappIntegrationByCompanyId,
+  whatsappIntegrationToGraphContext,
+} from '../services/whatsappIntegration.service';
+import { sendWhatsappTextMessage } from '../services/whatsappGraph.service';
 import { logger } from '../utils/logger';
 
 const normalizePhone = (phone: string): string => phone.replace(/\D/g, '');
@@ -49,10 +59,23 @@ const addConv = [
 
       const { phone, mensaje, from: fromBody } = req.body;
       const from = fromBody ?? 'usuario';
+      const storedPhone = isSandboxPhone(phone) ? SANDBOX_PHONE : phone;
+
+      if (storedPhone === SANDBOX_PHONE && from === 'usuario') {
+        const latest = await Conversations.findOne({
+          where: { companyId, phone: SANDBOX_PHONE, from: 'usuario', mensaje, baja_logica: false },
+          order: [['id', 'DESC']],
+        });
+        const age = latest ? Date.now() - new Date(latest.createdAt).getTime() : Infinity;
+        if (latest && age < 60_000) {
+          res.status(201).json({ ...latest.get({ plain: true }), clientId: null, clientCreated: false });
+          return;
+        }
+      }
 
       const record = await recordConversationMessage({
         companyId,
-        phone,
+        phone: storedPhone,
         mensaje,
         from,
       });
@@ -64,7 +87,9 @@ const addConv = [
       let linkedClient: Client | null = null;
       let matched: Client[] = [];
 
-      if (!phoneDigits) {
+      if (isSandboxPhone(incomingPhone)) {
+        // La caja de arena no es un cliente.
+      } else if (!phoneDigits) {
         chatLog('error', 'find_client', {
           companyId,
           phone: incomingPhone,
@@ -260,6 +285,7 @@ const bajaLogicaConv = [
   body('baja_logica')
     .isBoolean()
     .withMessage('baja_logica must be true or false'),
+  body('notify').optional().isBoolean().withMessage('notify must be true or false'),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const errors = validationResult(req);
@@ -274,17 +300,35 @@ const bajaLogicaConv = [
         return;
       }
 
-      const { baja_logica } = req.body;
-      const record = await Conversations.findOne({
-        where: { phone: req.params.phone, companyId },
-        order: [['id', 'DESC']],
-      });
-      if (!record) {
+      const { baja_logica } = req.body as { baja_logica: boolean; notify?: boolean };
+      const phone = req.params.phone;
+      const updated = await setConversationPaused(companyId, phone, baja_logica);
+      if (updated === 0) {
         res.status(404).json({ error: 'Conversation not found' });
         return;
       }
-      await record.update({ baja_logica });
-      res.json(record);
+
+      let notified = false;
+      if (req.body.notify === true) {
+        const notice = baja_logica ? HANDOFF_NOTICE : RESUME_NOTICE;
+        try {
+          await recordConversationMessage({
+            companyId,
+            phone,
+            mensaje: notice,
+            from: 'bot',
+          });
+          const integration = await findActiveWhatsappIntegrationByCompanyId(companyId);
+          if (!integration) throw new Error('sin integración de WhatsApp');
+          const to = phone.replace(/\D/g, '') || phone.trim();
+          await sendWhatsappTextMessage(whatsappIntegrationToGraphContext(integration), to, notice);
+          notified = true;
+        } catch (noticeError) {
+          console.error('bajaLogicaConv notice:', noticeError);
+        }
+      }
+
+      res.json({ updated, phone, baja_logica, notified });
     } catch (error: unknown) {
       console.error('bajaLogicaConv error:', error);
       res.status(500).json({ error: 'Internal server error' });

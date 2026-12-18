@@ -215,6 +215,8 @@ export interface Client {
   checklistByTemplate?: Record<string, { completed: boolean; templateId: string }>;
   assignedTrips?: { id: string; title: string }[];
   nextOfficeAppointment?: { appointmentDate: string; purposeNote?: string | null } | null;
+  botPaused?: boolean;
+  hasBotConversation?: boolean;
   parent?: Pick<Client, 'id' | 'name' | 'email' | 'phone'> | null;
   children?: Pick<Client, 'id' | 'name' | 'email' | 'phone' | 'parentClientId' | 'assignedUserId' | 'createdAt' | 'updatedAt'>[];
 }

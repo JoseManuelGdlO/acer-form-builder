@@ -1,7 +1,13 @@
 import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
-import { BotBehavior } from '../models';
+import { BotBehavior, Conversations } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import {
+  SANDBOX_PHONE,
+  SANDBOX_PHONE_NUMBER_ID,
+  sandboxWebhookUrl,
+} from '../services/botSandbox';
 
 /** Respuesta estable con camelCase; los tres campos de contacto siempre van en el JSON. */
 export function serializeBotBehavior(bot: BotBehavior) {
@@ -146,5 +152,68 @@ export const updateBotBehavior = [
       console.error('Update bot behavior error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
+  },
+];
+
+export const getSandboxChat = async (req: AuthRequest, res: Response): Promise<void> => {
+  const companyId = req.user?.companyId;
+  if (!companyId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const rows = await Conversations.findAll({
+    where: { companyId, phone: SANDBOX_PHONE, baja_logica: false },
+    order: [['id', 'ASC']],
+    limit: 80,
+  });
+  res.json(rows);
+};
+
+export const postSandboxChat = [
+  body('text').isString().trim().notEmpty().withMessage('text is required'),
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ errors: errors.array() });
+      return;
+    }
+    const companyId = req.user?.companyId;
+    if (!companyId) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+
+    const text = String(req.body.text).trim();
+    await recordConversationMessage({
+      companyId,
+      phone: SANDBOX_PHONE,
+      mensaje: text,
+      from: 'usuario',
+    });
+
+    const webhook = sandboxWebhookUrl();
+    try {
+      const response = await fetch(webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messageId: `wamid.playground.${crypto.randomUUID()}`,
+          from: `521${SANDBOX_PHONE}`,
+          text,
+          phoneNumberId: SANDBOX_PHONE_NUMBER_ID,
+          pushName: 'Caja de arena',
+        }),
+      });
+      if (!response.ok) {
+        res.status(502).json({ error: 'El flujo de prueba no aceptó el mensaje.' });
+        return;
+      }
+    } catch (error) {
+      console.error('Sandbox webhook error:', error);
+      res.status(502).json({ error: 'No se pudo hablar con el flujo de prueba.' });
+      return;
+    }
+
+    res.status(202).json({ ok: true });
   },
 ];

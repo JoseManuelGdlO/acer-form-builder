@@ -83,6 +83,10 @@ describe('POST /api/whatsapp/send body', () => {
     mock.method(Conversations, 'create', async () => ({
       get: () => ({ id: 'conv-1' }),
     }));
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 1, phone: PHONE, from: 'bot', baja_logica: false, mensaje: 'previo' },
+    ]);
+    mock.method(Conversations, 'update', async () => [1]);
   });
 
   afterEach(() => {
@@ -180,6 +184,40 @@ describe('POST /api/whatsapp/send body', () => {
     assert.equal(sentBody().text, 'Volvemos en un momento.');
     assert.equal(res.statusCode, 422);
     assert.equal((res.body as { sent?: boolean }).sent, true);
+  });
+
+  it('la caja de arena guarda la respuesta y no llama a WhatsApp', async () => {
+    botRow.mode = 'test';
+    botRow.testPhones = '';
+    global.fetch = async () => {
+      throw new Error('no debía llamar al bridge');
+    };
+    const res = createRes();
+    await invoke({ phone: '5210000000099', mensaje: TEXT }, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal((res.body as { sandbox?: boolean }).sandbox, true);
+  });
+
+  it('en pausa no llama a WhatsApp y el primer mensaje nombra al asesor', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 2, phone: PHONE, from: 'usuario', baja_logica: true, mensaje: 'hola' },
+    ]);
+    global.fetch = async () => {
+      throw new Error('no debía llamar al bridge');
+    };
+    const paused = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, paused);
+    assert.equal(paused.statusCode, 422);
+    assert.equal((paused.body as { code?: string }).code, 'BOT_PAUSED');
+
+    mock.method(Conversations, 'findAll', async () => []);
+    stubFetch(200, { ok: true });
+    const first = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, first);
+    assert.equal(first.statusCode, 201);
+    const text = String(sentBody().text);
+    assert.equal(text.startsWith(TEXT), true);
+    assert.match(text, /asesor/);
   });
 
   it('en modo de prueba solo envía a los teléfonos de la lista', async () => {

@@ -60,6 +60,8 @@ const mapClient = (c: any): Client => ({
     : [],
   assignedTrips: c.assignedTrips || c.assigned_trips || [],
   nextOfficeAppointment: c.nextOfficeAppointment || c.next_office_appointment || null,
+  botPaused: Boolean(c.botPaused ?? c.bot_paused),
+  hasBotConversation: Boolean(c.hasBotConversation ?? c.has_bot_conversation),
 });
 
 export const useClientStore = () => {

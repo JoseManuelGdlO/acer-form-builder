@@ -718,9 +718,17 @@ export const ClientProfileView = ({
     const nextStatus = !isConversationPaused;
     setIsTogglingConversationPause(true);
     try {
-      await api.pauseConversationByPhone(clientPhone, nextStatus);
+      const result = await api.pauseConversationByPhone(clientPhone, nextStatus, token, true);
       setIsConversationPaused(nextStatus);
-      toast.success(nextStatus ? 'Conversación pausada' : 'Conversación reanudada');
+      if (result.notified === false) {
+        toast.warning(
+          nextStatus
+            ? 'Conversación pausada, pero no se avisó por WhatsApp.'
+            : 'Conversación reanudada, pero no se avisó por WhatsApp.'
+        );
+      } else {
+        toast.success(nextStatus ? 'Conversación pausada' : 'Conversación reanudada');
+      }
     } catch (error: any) {
       toast.error(error.message || 'Error al actualizar el estado de conversación');
     } finally {

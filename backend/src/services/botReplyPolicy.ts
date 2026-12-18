@@ -6,6 +6,18 @@ export const DEFAULT_UNAVAILABLE_MESSAGE =
 const UNKNOWN_REPLY =
   'para ese dato especifico, necesitarias consultarlo con un asesor humano';
 
+export const ADVISOR_FIRST_LINE =
+  'Si quieres hablar con un asesor, escríbelo cuando quieras.';
+
+export const HANDOFF_NOTICE =
+  'A partir de aquí te escribe una persona. Esto ya no es el asistente automático.';
+
+export const RESUME_NOTICE = 'El asistente automático vuelve a responder.';
+
+export function asksForAdvisor(text: string): boolean {
+  return /\b(asesor\w*|humano|persona)\b/.test(fold(text));
+}
+
 export function normalizeBotMode(mode: unknown, isActive: unknown): BotMode {
   if (mode === 'active' || mode === 'inactive' || mode === 'test') return mode;
   return isActive === false ? 'inactive' : 'active';
@@ -55,7 +67,7 @@ export function decideBotReply(input: {
   fallbackMessage: string;
   unavailableMessage: string;
   sendUnavailableMessage?: boolean;
-}): { send: boolean; halt?: boolean; mensaje: string; code?: 'BOT_INACTIVE' | 'BOT_TEST_MODE' } {
+}): { send: boolean; halt?: boolean; mensaje: string; code?: 'BOT_INACTIVE' | 'BOT_TEST_MODE' | 'BOT_PAUSED' } {
   const mode = normalizeBotMode(input.mode, input.isActive);
   const paused =
     mode === 'inactive'
