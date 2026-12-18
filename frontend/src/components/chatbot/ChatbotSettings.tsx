@@ -4,6 +4,7 @@ import { FAQ } from '@/types/chatbot';
 import { FAQCard } from './FAQCard';
 import { FAQFormModal } from './FAQFormModal';
 import { BotBehaviorSettings } from './BotBehaviorSettings';
+import { BotSandboxChat } from './BotSandboxChat';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Toolbar } from '@/components/layout/Toolbar';
@@ -126,12 +127,15 @@ export const ChatbotSettings = () => {
         tabs={[
           { id: 'faqs', label: 'Preguntas frecuentes' },
           { id: 'behavior', label: 'Comportamiento' },
+          { id: 'sandbox', label: 'Caja de arena' },
         ]}
         value={tab}
         onChange={setTab}
       />
 
-      {tab === 'faqs' ? (
+      {tab === 'sandbox' ? (
+        <BotSandboxChat />
+      ) : tab === 'faqs' ? (
         <>
           <Toolbar
             search={searchTerm}

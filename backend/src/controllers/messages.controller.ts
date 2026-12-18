@@ -14,6 +14,7 @@ import {
 } from '../services/whatsappIntegration.service';
 import { sendWhatsappInitialTemplate, sendWhatsappTextMessage } from '../services/whatsappGraph.service';
 import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import { SANDBOX_PHONE, isSandboxPhone } from '../services/botSandbox';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
@@ -173,6 +174,17 @@ export const sendAndAddToChat = [
       const phone = req.body.phone as string;
       const mensaje = req.body.mensaje as string;
       const messageId = req.body.messageId;
+
+      if (isSandboxPhone(phone)) {
+        const record = await recordConversationMessage({
+          companyId,
+          phone: SANDBOX_PHONE,
+          mensaje,
+          from: 'bot',
+        });
+        res.status(201).json({ ...record.get({ plain: true }), sandbox: true });
+        return;
+      }
 
       const bot = await BotBehavior.findOne({ where: { companyId } });
       const decision = decideBotReply({

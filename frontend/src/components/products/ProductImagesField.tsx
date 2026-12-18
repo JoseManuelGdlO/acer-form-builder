@@ -1,7 +1,8 @@
-import { X } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+import { ImagePlus, X } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { getApiBaseURL } from '@/lib/api';
+import { cn } from '@/lib/utils';
 
 export type ProductShot = {
   key: string;
@@ -62,36 +63,74 @@ export const productFormMark = (fields: {
     ),
   });
 
+const isProductImage = (file: File) =>
+  file.type === 'image/png' || file.type === 'image/jpeg' || /\.(png|jpe?g)$/i.test(file.name);
+
 export const ProductImagesField = ({
   shots,
   onChange,
-  fileClassName,
 }: {
   shots: ProductShot[];
   onChange: (next: ProductShot[]) => void;
-  fileClassName?: string;
-}) => (
+}) => {
+  const [over, setOver] = useState(false);
+  const full = shots.length >= 5;
+
+  const addFiles = (files: File[]) => {
+    const room = 5 - shots.length;
+    const next = files.filter(isProductImage).slice(0, room).map((file) => ({
+      key: `${file.name}-${file.lastModified}-${file.size}`,
+      url: URL.createObjectURL(file),
+      file,
+    }));
+    if (next.length) onChange([...shots, ...next]);
+  };
+
+  return (
   <div className="space-y-2">
     <Label>Imágenes</Label>
-    <Input
-      type="file"
-      accept="image/png,image/jpeg"
-      multiple
-      disabled={shots.length >= 5}
-      className={fileClassName}
-      onChange={(e) => {
-        const picked = [...(e.target.files ?? [])];
-        e.target.value = '';
-        const room = 5 - shots.length;
-        const next = picked.slice(0, room).map((file) => ({
-          key: `${file.name}-${file.lastModified}-${file.size}`,
-          url: URL.createObjectURL(file),
-          file,
-        }));
-        onChange([...shots, ...next]);
+    <label
+      onDragEnter={(e) => {
+        e.preventDefault();
+        if (!full) setOver(true);
       }}
-    />
-    <p className="text-xs text-muted-foreground">Hasta 5 imágenes. PNG o JPG, 5 MB cada una.</p>
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!full) setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!full) addFiles([...(e.dataTransfer.files ?? [])]);
+      }}
+      className={cn(
+        'flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-border bg-muted/30 px-4 py-6 text-center transition-colors hover:border-primary/60 hover:bg-muted/50',
+        over && 'border-primary bg-primary/10',
+        full && 'cursor-not-allowed opacity-60',
+      )}
+    >
+      <input
+        type="file"
+        accept="image/png,image/jpeg"
+        multiple
+        disabled={full}
+        className="sr-only"
+        onChange={(e) => {
+          addFiles([...(e.target.files ?? [])]);
+          e.target.value = '';
+        }}
+      />
+      <ImagePlus className={cn('size-8 text-muted-foreground', over && 'text-primary')} aria-hidden />
+      <span className="text-sm font-medium text-foreground">
+        {full ? 'Ya tienes 5 imágenes' : over ? 'Suelta para adjuntar' : 'Suelta las imágenes aquí'}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        {full ? 'Quita una para agregar otra.' : 'o haz clic para elegirlas. PNG o JPG, hasta 5, 5 MB cada una.'}
+      </span>
+    </label>
     {shots.length > 0 ? (
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {shots.map((shot) => (
@@ -110,4 +149,5 @@ export const ProductImagesField = ({
       </div>
     ) : null}
   </div>
-);
+  );
+};

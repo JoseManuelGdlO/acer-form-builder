@@ -6,6 +6,8 @@ import { requireAnyPermission } from '../middleware/permission.middleware';
 const router = Router();
 
 // Protected (tenant-scoped bot config)
+router.get('/sandbox', authenticate, botController.getSandboxChat);
+router.post('/sandbox', authenticate, botController.postSandboxChat);
 router.get('/', authenticate, botController.getBotBehavior);
 
 // Protected route (write - admin only)

@@ -532,7 +532,7 @@ export const ProductPackageModal = ({
                     )}
                   </div>
                 </div>
-                <ProductImagesField shots={shots} onChange={setShots} fileClassName="!bg-[hsl(var(--card))]" />
+                <ProductImagesField shots={shots} onChange={setShots} />
               </div>
               <div className="space-y-3">
                 <Card className="space-y-3 p-4 shadow-none">

@@ -1729,6 +1729,23 @@ class ApiClient {
     });
   }
 
+  async getSandboxChat(token?: string | null) {
+    return this.request<any[]>('/bot/sandbox', {
+      method: 'GET',
+      token: token ?? this.getToken(),
+      requireAuth: true,
+    });
+  }
+
+  async postSandboxChat(text: string, token?: string | null) {
+    return this.request<{ ok: boolean }>('/bot/sandbox', {
+      method: 'POST',
+      token: token ?? this.getToken(),
+      requireAuth: true,
+      body: JSON.stringify({ text }),
+    });
+  }
+
   async updateBotBehavior(botData: any, token?: string | null) {
     return this.request<any>('/bot', {
       method: 'PUT',

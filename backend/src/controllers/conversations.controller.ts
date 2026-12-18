@@ -5,6 +5,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { createCompanyNotification } from './notifications.controller';
 import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import { SANDBOX_PHONE, isSandboxPhone } from '../services/botSandbox';
 import { logger } from '../utils/logger';
 
 const normalizePhone = (phone: string): string => phone.replace(/\D/g, '');
@@ -49,10 +50,23 @@ const addConv = [
 
       const { phone, mensaje, from: fromBody } = req.body;
       const from = fromBody ?? 'usuario';
+      const storedPhone = isSandboxPhone(phone) ? SANDBOX_PHONE : phone;
+
+      if (storedPhone === SANDBOX_PHONE && from === 'usuario') {
+        const latest = await Conversations.findOne({
+          where: { companyId, phone: SANDBOX_PHONE, from: 'usuario', mensaje, baja_logica: false },
+          order: [['id', 'DESC']],
+        });
+        const age = latest ? Date.now() - new Date(latest.createdAt).getTime() : Infinity;
+        if (latest && age < 60_000) {
+          res.status(201).json({ ...latest.get({ plain: true }), clientId: null, clientCreated: false });
+          return;
+        }
+      }
 
       const record = await recordConversationMessage({
         companyId,
-        phone,
+        phone: storedPhone,
         mensaje,
         from,
       });
@@ -64,7 +78,9 @@ const addConv = [
       let linkedClient: Client | null = null;
       let matched: Client[] = [];
 
-      if (!phoneDigits) {
+      if (isSandboxPhone(incomingPhone)) {
+        // La caja de arena no es un cliente.
+      } else if (!phoneDigits) {
         chatLog('error', 'find_client', {
           companyId,
           phone: incomingPhone,

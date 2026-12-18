@@ -182,6 +182,18 @@ describe('POST /api/whatsapp/send body', () => {
     assert.equal((res.body as { sent?: boolean }).sent, true);
   });
 
+  it('la caja de arena guarda la respuesta y no llama a WhatsApp', async () => {
+    botRow.mode = 'test';
+    botRow.testPhones = '';
+    global.fetch = async () => {
+      throw new Error('no debía llamar al bridge');
+    };
+    const res = createRes();
+    await invoke({ phone: '5210000000099', mensaje: TEXT }, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal((res.body as { sandbox?: boolean }).sandbox, true);
+  });
+
   it('en modo de prueba solo envía a los teléfonos de la lista', async () => {
     botRow.mode = 'test';
     botRow.testPhones = '6180000000';
