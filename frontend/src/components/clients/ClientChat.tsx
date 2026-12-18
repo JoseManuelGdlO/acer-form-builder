@@ -138,7 +138,10 @@ export const ClientChat = ({
           )}
         </ScrollArea>
         
-        <div className="p-4 border-t border-border/50">
+        <div className="border-t border-border/50 p-4">
+          {isConversationPaused ? (
+            <p className="mb-2 text-xs text-muted-foreground">Escribes tú. El bot está pausado.</p>
+          ) : null}
           <div className="flex gap-2">
             <Input
               placeholder="Escribe un mensaje..."

@@ -4,7 +4,12 @@ import type { Transaction } from 'sequelize';
 import sequelize from '../config/database';
 import { config } from '../config/env';
 import { BotBehavior, ClientMessage, Client, Conversations } from '../models';
-import { decideBotReply } from '../services/botReplyPolicy';
+import {
+  ADVISOR_FIRST_LINE,
+  HANDOFF_NOTICE,
+  asksForAdvisor,
+  decideBotReply,
+} from '../services/botReplyPolicy';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { MessageBusinessError } from '../errors/MessageBusinessError';
@@ -13,7 +18,11 @@ import {
   whatsappIntegrationToGraphContext,
 } from '../services/whatsappIntegration.service';
 import { sendWhatsappInitialTemplate, sendWhatsappTextMessage } from '../services/whatsappGraph.service';
-import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import {
+  phoneConversationState,
+  recordConversationMessage,
+  setConversationPaused,
+} from '../services/conversationsPersistence.service';
 import { SANDBOX_PHONE, isSandboxPhone } from '../services/botSandbox';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -28,18 +37,6 @@ const normalizePhoneForWhatsapp = (phone: string): string => {
 };
 
 const normalizePhoneDigits = (phone: string): string => phone.replace(/\D/g, '');
-
-const getConversationDateParts = (): { fecha: Date; hora: string } => {
-  const now = new Date();
-  const fecha = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const hora = [
-    now.getHours().toString().padStart(2, '0'),
-    now.getMinutes().toString().padStart(2, '0'),
-    now.getSeconds().toString().padStart(2, '0'),
-  ].join(':');
-
-  return { fecha, hora };
-};
 
 const createInternalMessage = async ({
   companyId,
@@ -134,7 +131,7 @@ const bridgeFailureMessage = (raw: string): string => {
 
 function respondAfterSend(
   res: Response,
-  decision: { halt?: boolean; code?: 'BOT_INACTIVE' | 'BOT_TEST_MODE' },
+  decision: { halt?: boolean; code?: 'BOT_INACTIVE' | 'BOT_TEST_MODE' | 'BOT_PAUSED' },
   body: unknown
 ) {
   if (!decision.halt) {
@@ -146,9 +143,11 @@ function respondAfterSend(
     skipped: true,
     sent: true,
     error:
-      decision.code === 'BOT_TEST_MODE'
-        ? 'El bot está en modo de prueba y este teléfono no está en la lista.'
-        : 'El bot está inactivo.',
+      decision.code === 'BOT_PAUSED'
+        ? 'La conversación pasó a una persona.'
+        : decision.code === 'BOT_TEST_MODE'
+          ? 'El bot está en modo de prueba y este teléfono no está en la lista.'
+          : 'El bot está inactivo.',
     code: decision.code,
   });
 }
@@ -186,8 +185,18 @@ export const sendAndAddToChat = [
         return;
       }
 
+      const state = await phoneConversationState(companyId, phone);
+      if (state.paused) {
+        res.status(422).json({
+          skipped: true,
+          error: 'La conversación está en pausa. Responde una persona.',
+          code: 'BOT_PAUSED',
+        });
+        return;
+      }
+
       const bot = await BotBehavior.findOne({ where: { companyId } });
-      const decision = decideBotReply({
+      let decision = decideBotReply({
         mode: bot?.mode,
         isActive: bot?.isActive,
         testPhones: bot?.testPhones ?? '',
@@ -208,7 +217,14 @@ export const sendAndAddToChat = [
         });
         return;
       }
-      const outgoing = decision.mensaje;
+      let outgoing = decision.mensaje;
+      if (!decision.halt && asksForAdvisor(state.lastUserText)) {
+        await setConversationPaused(companyId, phone, true);
+        outgoing = HANDOFF_NOTICE;
+        decision = { ...decision, halt: true, mensaje: outgoing, code: 'BOT_PAUSED' };
+      } else if (!decision.halt && !state.hasBotMessage) {
+        outgoing = `${outgoing}\n\n${ADVISOR_FIRST_LINE}`;
+      }
 
       const phoneDigits = normalizePhoneDigits(phone);
       const matchedClients = await findPrimaryClientsMatchingPhoneDigits(companyId, phoneDigits);
@@ -392,7 +408,6 @@ export const createMessage = [
       const isWindowExpired = lastUserMessageAt
         ? Date.now() - lastUserMessageAt.getTime() >= TWENTY_FOUR_HOURS_MS
         : false;
-      const { fecha, hora } = getConversationDateParts();
       const normalizedPhone = normalizePhoneForWhatsapp(clientPhone);
       const shouldUseTemplateFallback = !lastUserConversation || isWindowExpired;
 
@@ -410,18 +425,13 @@ export const createMessage = [
         await sendWhatsappInitialTemplate(graphCtx, normalizedPhone);
         const t = await sequelize.transaction();
         try {
-          await Conversations.create(
-            {
-              companyId,
-              phone: clientPhone,
-              mensaje: WHATSAPP_TEMPLATE_WINDOW_NOTICE,
-              from: 'bot',
-              fecha,
-              hora: hora as unknown as Date,
-              baja_logica: false,
-            },
-            { transaction: t }
-          );
+          await recordConversationMessage({
+            companyId,
+            phone: clientPhone,
+            mensaje: WHATSAPP_TEMPLATE_WINDOW_NOTICE,
+            from: 'bot',
+            transaction: t,
+          });
           const message = await createInternalMessage({
             companyId,
             clientId,
@@ -446,18 +456,13 @@ export const createMessage = [
 
       const t = await sequelize.transaction();
       try {
-        await Conversations.create(
-          {
-            companyId,
-            phone: clientPhone,
-            mensaje: content,
-            from: 'bot',
-            fecha,
-            hora: hora as unknown as Date,
-            baja_logica: false,
-          },
-          { transaction: t }
-        );
+        await recordConversationMessage({
+          companyId,
+          phone: clientPhone,
+          mensaje: content,
+          from: 'bot',
+          transaction: t,
+        });
         const message = await createInternalMessage({
           companyId,
           clientId,

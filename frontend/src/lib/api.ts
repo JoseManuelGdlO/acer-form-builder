@@ -1273,11 +1273,21 @@ class ApiClient {
    * Phone must be the same format as fkid_clients in Conversations (e.g. 10 digits).
    * No auth required; used when user starts filling the public form.
    */
-  async pauseConversationByPhone(phone: string, bajaLogica = true) {
-    return this.request<any>(`/addChat/${encodeURIComponent(phone)}/baja`, {
-      method: 'PATCH',
-      body: JSON.stringify({ baja_logica: bajaLogica }),
-    });
+  async pauseConversationByPhone(
+    phone: string,
+    bajaLogica = true,
+    token?: string | null,
+    notify = false
+  ) {
+    return this.request<{ updated: number; baja_logica: boolean; notified: boolean }>(
+      `/addChat/${encodeURIComponent(phone)}/baja`,
+      {
+        method: 'PATCH',
+        token: token ?? this.getToken(),
+        requireAuth: true,
+        body: JSON.stringify({ baja_logica: bajaLogica, notify }),
+      }
+    );
   }
 
   // Submissions

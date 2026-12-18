@@ -19,6 +19,7 @@ import {
 } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canViewAllClients, canAccessClientRecord } from '../authorization/policies';
+import { lastPhoneDigits } from '../services/botReplyPolicy';
 
 const parseNullableParentClientId = (value: unknown): string | null | undefined => {
   if (value === undefined) return undefined;
@@ -45,59 +46,71 @@ const parseNullablePostalCode = (
   return { value: numeric };
 };
 
+type WhatsappPhoneStatus = {
+  hasWhatsappReply: boolean;
+  lastUserMessageAt: Date | null;
+  lastBotMessageAt: Date | null;
+  botPaused: boolean;
+  hasBotConversation: boolean;
+};
+
+const emptyWhatsappStatus = (): WhatsappPhoneStatus => ({
+  hasWhatsappReply: false,
+  lastUserMessageAt: null,
+  lastBotMessageAt: null,
+  botPaused: false,
+  hasBotConversation: false,
+});
+
 const getWhatsappReplyStatusByPhone = async (
   phones: string[],
   companyId: string
-): Promise<Record<string, { hasWhatsappReply: boolean; lastUserMessageAt: Date | null; lastBotMessageAt: Date | null }>> => {
+): Promise<Record<string, WhatsappPhoneStatus>> => {
   const uniquePhones = Array.from(new Set(phones.map((phone) => String(phone || '').trim()).filter(Boolean)));
   if (uniquePhones.length === 0) return {};
 
+  const wanted = new Set(uniquePhones.map(lastPhoneDigits).filter((digits) => digits.length >= 7));
   const conversations = await Conversations.findAll({
     where: {
-      phone: { [Op.in]: uniquePhones },
       from: { [Op.in]: ['usuario', 'bot'] },
       companyId,
     },
-    attributes: ['phone', 'from', 'createdAt'],
+    attributes: ['phone', 'from', 'createdAt', 'baja_logica'],
     order: [['created_at', 'DESC']],
   });
 
-  const statusByPhone: Record<
-    string,
-    { hasWhatsappReply: boolean; lastUserMessageAt: Date | null; lastBotMessageAt: Date | null }
-  > = {};
-
-  for (const phone of uniquePhones) {
-    statusByPhone[phone] = {
-      hasWhatsappReply: false,
-      lastUserMessageAt: null,
-      lastBotMessageAt: null,
-    };
-  }
+  const byDigits: Record<string, WhatsappPhoneStatus> = {};
 
   for (const conversation of conversations) {
-    const phone = String((conversation as any).phone || '').trim();
-    if (!phone || !statusByPhone[phone]) continue;
+    const digits = lastPhoneDigits(String((conversation as any).phone || ''));
+    if (!wanted.has(digits)) continue;
 
     const createdAt = conversation.createdAt ? new Date(conversation.createdAt) : null;
+    if (!byDigits[digits]) {
+      byDigits[digits] = {
+        ...emptyWhatsappStatus(),
+        botPaused: conversation.baja_logica === true,
+        hasBotConversation: true,
+      };
+    }
+    const status = byDigits[digits];
     if (!createdAt) continue;
-
-    if (conversation.from === 'usuario' && !statusByPhone[phone].lastUserMessageAt) {
-      statusByPhone[phone].lastUserMessageAt = createdAt;
-    }
-    if (conversation.from === 'bot' && !statusByPhone[phone].lastBotMessageAt) {
-      statusByPhone[phone].lastBotMessageAt = createdAt;
-    }
+    if (conversation.from === 'usuario' && !status.lastUserMessageAt) status.lastUserMessageAt = createdAt;
+    if (conversation.from === 'bot' && !status.lastBotMessageAt) status.lastBotMessageAt = createdAt;
   }
 
-  for (const phone of uniquePhones) {
-    const status = statusByPhone[phone];
+  for (const digits of Object.keys(byDigits)) {
+    const status = byDigits[digits];
     status.hasWhatsappReply = Boolean(
       status.lastUserMessageAt &&
         (!status.lastBotMessageAt || status.lastUserMessageAt.getTime() > status.lastBotMessageAt.getTime())
     );
   }
 
+  const statusByPhone: Record<string, WhatsappPhoneStatus> = {};
+  for (const phone of uniquePhones) {
+    statusByPhone[phone] = byDigits[lastPhoneDigits(phone)] ?? emptyWhatsappStatus();
+  }
   return statusByPhone;
 };
 
@@ -462,6 +475,8 @@ export const getAllClients = async (req: AuthRequest, res: Response): Promise<vo
         hasWhatsappReply: whatsappStatus?.hasWhatsappReply ?? false,
         lastWhatsappUserMessageAt: whatsappStatus?.lastUserMessageAt ?? null,
         lastWhatsappBotMessageAt: whatsappStatus?.lastBotMessageAt ?? null,
+        botPaused: whatsappStatus?.botPaused ?? false,
+        hasBotConversation: whatsappStatus?.hasBotConversation ?? false,
       };
     });
 
@@ -549,6 +564,8 @@ export const getClientById = async (req: AuthRequest, res: Response): Promise<vo
     (clientJson as any).hasWhatsappReply = clientWhatsappStatus?.hasWhatsappReply ?? false;
     (clientJson as any).lastWhatsappUserMessageAt = clientWhatsappStatus?.lastUserMessageAt ?? null;
     (clientJson as any).lastWhatsappBotMessageAt = clientWhatsappStatus?.lastBotMessageAt ?? null;
+    (clientJson as any).botPaused = clientWhatsappStatus?.botPaused ?? false;
+    (clientJson as any).hasBotConversation = clientWhatsappStatus?.hasBotConversation ?? false;
     res.json(clientJson);
   } catch (error) {
     console.error('Get client by id error:', error);

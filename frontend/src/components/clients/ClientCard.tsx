@@ -109,6 +109,11 @@ export const ClientCard = ({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display font-semibold">{client.name}</h2>
               <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+              {client.hasBotConversation ? (
+                <StatusBadge tone={client.botPaused ? 'warning' : 'success'}>
+                  {client.botPaused ? 'En pausa' : 'Bot activo'}
+                </StatusBadge>
+              ) : null}
             </div>
             {contactLine ? (
               <p className="mt-1 truncate text-xs text-muted-foreground">{contactLine}</p>
