@@ -2,12 +2,20 @@ import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import { BotBehavior, Conversations } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
-import { recordConversationMessage } from '../services/conversationsPersistence.service';
+import {
+  phoneConversationState,
+  recordConversationMessage,
+} from '../services/conversationsPersistence.service';
 import {
   SANDBOX_PHONE,
   SANDBOX_PHONE_NUMBER_ID,
   sandboxWebhookUrl,
 } from '../services/botSandbox';
+import {
+  DEFAULT_ADVISOR_PHRASES,
+  DEFAULT_INTENT_QUESTION,
+  HANDOFF_NOTICE,
+} from '../services/botReplyPolicy';
 
 /** Respuesta estable con camelCase; los tres campos de contacto siempre van en el JSON. */
 export function serializeBotBehavior(bot: BotBehavior) {
@@ -33,6 +41,9 @@ export function serializeBotBehavior(bot: BotBehavior) {
     branchesText: (p.branchesText ?? p.branches_text ?? null) as string | null,
     socialLinks: (p.socialLinks ?? p.social_links ?? null) as string | null,
     contactPhone: (p.contactPhone ?? p.contact_phone ?? null) as string | null,
+    advisorPhrases: String(p.advisorPhrases ?? p.advisor_phrases ?? '').trim() || DEFAULT_ADVISOR_PHRASES,
+    intentQuestion: String(p.intentQuestion ?? p.intent_question ?? '').trim() || DEFAULT_INTENT_QUESTION,
+    handoffMessage: String(p.handoffMessage ?? p.handoff_message ?? '').trim() || HANDOFF_NOTICE,
     createdAt: p.createdAt ?? p.created_at,
     updatedAt: p.updatedAt ?? p.updated_at,
   };
@@ -78,7 +89,7 @@ export const updateBotBehavior = [
   body('personality').optional().isString().isLength({ max: 20000 }),
   body('tone').optional().isIn(['formal', 'friendly', 'professional']),
   body('fallbackMessage').optional().notEmpty(),
-  body('responseDelay').optional().isInt({ min: 0 }),
+  body('responseDelay').optional().isInt({ min: 0, max: 5000 }),
   body('isActive').optional().isBoolean(),
   body('mode').optional().isIn(['active', 'inactive', 'test']),
   body('testPhones').optional({ nullable: true }).isString().isLength({ max: 4000 }),
@@ -87,6 +98,9 @@ export const updateBotBehavior = [
   body('branchesText').optional().isString().isLength({ max: 65535 }),
   body('socialLinks').optional().isString().isLength({ max: 65535 }),
   body('contactPhone').optional().isString().isLength({ max: 64 }),
+  body('advisorPhrases').optional().isString().isLength({ max: 8000 }),
+  body('intentQuestion').optional().isString().isLength({ max: 4000 }),
+  body('handoffMessage').optional().isString().isLength({ max: 4000 }),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const errors = validationResult(req);
@@ -134,6 +148,9 @@ export const updateBotBehavior = [
         'testPhones',
         'unavailableMessage',
         'sendUnavailableMessage',
+        'advisorPhrases',
+        'intentQuestion',
+        'handoffMessage',
       ] as const;
       for (const key of fields) {
         if (req.body[key] !== undefined) patch[key] = req.body[key];
@@ -162,7 +179,7 @@ export const getSandboxChat = async (req: AuthRequest, res: Response): Promise<v
     return;
   }
   const rows = await Conversations.findAll({
-    where: { companyId, phone: SANDBOX_PHONE, baja_logica: false },
+    where: { companyId, phone: SANDBOX_PHONE },
     order: [['id', 'ASC']],
     limit: 80,
   });
@@ -184,12 +201,17 @@ export const postSandboxChat = [
     }
 
     const text = String(req.body.text).trim();
+    const state = await phoneConversationState(companyId, SANDBOX_PHONE);
     await recordConversationMessage({
       companyId,
       phone: SANDBOX_PHONE,
       mensaje: text,
       from: 'usuario',
     });
+    if (state.paused) {
+      res.status(202).json({ ok: true, paused: true });
+      return;
+    }
 
     const webhook = sandboxWebhookUrl();
     try {

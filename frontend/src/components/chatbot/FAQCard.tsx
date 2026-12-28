@@ -30,9 +30,12 @@ export const FAQCard = ({ faq, onEdit, onDelete, onToggleStatus, isDragging }: F
           </p>
         ) : null}
       </div>
-      <StatusBadge tone={faq.isActive ? 'success' : 'neutral'}>
-        {faq.isActive ? 'Activa' : 'Inactiva'}
-      </StatusBadge>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {faq.isSupport ? <StatusBadge tone="warning">Soporte</StatusBadge> : null}
+        <StatusBadge tone={faq.isActive ? 'success' : 'neutral'}>
+          {faq.isActive ? 'Activa' : 'Inactiva'}
+        </StatusBadge>
+      </div>
       <div className="flex shrink-0 items-center">
         <Button
           type="button"

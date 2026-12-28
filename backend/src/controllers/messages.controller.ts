@@ -3,13 +3,14 @@ import { body, validationResult } from 'express-validator';
 import type { Transaction } from 'sequelize';
 import sequelize from '../config/database';
 import { config } from '../config/env';
-import { BotBehavior, ClientMessage, Client, Conversations } from '../models';
+import { BotBehavior, ClientMessage, Client, Conversations, FAQ } from '../models';
 import {
-  ADVISOR_FIRST_LINE,
   HANDOFF_NOTICE,
-  asksForAdvisor,
+  clampResponseDelay,
   decideBotReply,
+  resolveTurnReply,
 } from '../services/botReplyPolicy';
+import { createCompanyNotification } from './notifications.controller';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { MessageBusinessError } from '../errors/MessageBusinessError';
@@ -129,6 +130,31 @@ const bridgeFailureMessage = (raw: string): string => {
   return trimmed.slice(0, 300);
 };
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function notifyConversationHelp(companyId: string, phone: string, client: Client | null) {
+  try {
+    await createCompanyNotification({
+      companyId,
+      type: 'conversation_help',
+      title: 'Cliente pidió asesor o soporte',
+      message: client
+        ? `${client.name} pidió hablar con una persona.`
+        : `El teléfono ${phone} pidió hablar con una persona.`,
+      actionUrl: client ? `/?view=clients&clientId=${encodeURIComponent(client.id)}` : null,
+      data: {
+        type: 'conversation_help',
+        clientId: client?.id ?? null,
+        phone,
+        conversationId: client?.id ?? null,
+      },
+      audiencePermission: 'client_messages.create',
+    });
+  } catch (error) {
+    console.error('notifyConversationHelp:', error);
+  }
+}
+
 function respondAfterSend(
   res: Response,
   decision: { halt?: boolean; code?: 'BOT_INACTIVE' | 'BOT_TEST_MODE' | 'BOT_PAUSED' },
@@ -174,18 +200,9 @@ export const sendAndAddToChat = [
       const mensaje = req.body.mensaje as string;
       const messageId = req.body.messageId;
 
-      if (isSandboxPhone(phone)) {
-        const record = await recordConversationMessage({
-          companyId,
-          phone: SANDBOX_PHONE,
-          mensaje,
-          from: 'bot',
-        });
-        res.status(201).json({ ...record.get({ plain: true }), sandbox: true });
-        return;
-      }
-
-      const state = await phoneConversationState(companyId, phone);
+      const sandbox = isSandboxPhone(phone);
+      const conversationPhone = sandbox ? SANDBOX_PHONE : phone;
+      const state = await phoneConversationState(companyId, conversationPhone);
       if (state.paused) {
         res.status(422).json({
           skipped: true,
@@ -196,16 +213,18 @@ export const sendAndAddToChat = [
       }
 
       const bot = await BotBehavior.findOne({ where: { companyId } });
-      let decision = decideBotReply({
-        mode: bot?.mode,
-        isActive: bot?.isActive,
-        testPhones: bot?.testPhones ?? '',
-        phone,
-        mensaje,
-        fallbackMessage: bot?.fallbackMessage ?? '',
-        unavailableMessage: bot?.unavailableMessage ?? '',
-        sendUnavailableMessage: bot?.sendUnavailableMessage !== false,
-      });
+      let decision = sandbox
+        ? { send: true, mensaje, halt: false as boolean | undefined, code: undefined as 'BOT_PAUSED' | undefined }
+        : decideBotReply({
+            mode: bot?.mode,
+            isActive: bot?.isActive,
+            testPhones: bot?.testPhones ?? '',
+            phone,
+            mensaje,
+            fallbackMessage: bot?.fallbackMessage ?? '',
+            unavailableMessage: bot?.unavailableMessage ?? '',
+            sendUnavailableMessage: bot?.sendUnavailableMessage !== false,
+          });
       if (!decision.send) {
         res.status(422).json({
           skipped: true,
@@ -218,12 +237,48 @@ export const sendAndAddToChat = [
         return;
       }
       let outgoing = decision.mensaje;
-      if (!decision.halt && asksForAdvisor(state.lastUserText)) {
-        await setConversationPaused(companyId, phone, true);
-        outgoing = HANDOFF_NOTICE;
-        decision = { ...decision, halt: true, mensaje: outgoing, code: 'BOT_PAUSED' };
-      } else if (!decision.halt && !state.hasBotMessage) {
-        outgoing = `${outgoing}\n\n${ADVISOR_FIRST_LINE}`;
+      if (!decision.halt) {
+        const supportFaqs = await FAQ.findAll({
+          where: { companyId, isActive: true, isSupport: true },
+          attributes: ['question', 'isSupport', 'isActive'],
+        });
+        const turn = resolveTurnReply({
+          lastUserText: state.lastUserText,
+          llmMensaje: outgoing,
+          greeting: bot?.greeting ?? '',
+          advisorPhrases: bot?.advisorPhrases ?? '',
+          handoffMessage: bot?.handoffMessage ?? HANDOFF_NOTICE,
+          hasBotMessage: state.hasBotMessage,
+          supportFaqs: supportFaqs.map((faq) => ({
+            question: faq.question,
+            isSupport: faq.isSupport,
+            isActive: faq.isActive,
+          })),
+        });
+        outgoing = turn.mensaje;
+        if (turn.handoff) {
+          await setConversationPaused(companyId, conversationPhone, true);
+          decision = { ...decision, halt: true, mensaje: outgoing, code: 'BOT_PAUSED' };
+        }
+      }
+
+      const delayMs = clampResponseDelay(bot?.responseDelay ?? 0);
+      if (delayMs > 0) await sleep(delayMs);
+
+      if (sandbox) {
+        const record = await recordConversationMessage({
+          companyId,
+          phone: SANDBOX_PHONE,
+          mensaje: outgoing,
+          from: 'bot',
+        });
+        if (decision.halt && decision.code === 'BOT_PAUSED') {
+          await notifyConversationHelp(companyId, SANDBOX_PHONE, null);
+          respondAfterSend(res, decision, { ...record.get({ plain: true }), sandbox: true });
+          return;
+        }
+        res.status(201).json({ ...record.get({ plain: true }), sandbox: true });
+        return;
       }
 
       const phoneDigits = normalizePhoneDigits(phone);
@@ -310,6 +365,9 @@ export const sendAndAddToChat = [
             transaction: t,
           });
           await t.commit();
+          if (decision.halt && decision.code === 'BOT_PAUSED') {
+            await notifyConversationHelp(companyId, phone, singleClient);
+          }
           respondAfterSend(res, decision, {
             ...record.get({ plain: true }),
             clientMessage: clientMessage.get({ plain: true }),
@@ -325,6 +383,9 @@ export const sendAndAddToChat = [
           mensaje: outgoing,
           from: 'bot',
         });
+        if (decision.halt && decision.code === 'BOT_PAUSED') {
+          await notifyConversationHelp(companyId, phone, null);
+        }
         respondAfterSend(res, decision, record.get({ plain: true }));
       }
     } catch (error) {

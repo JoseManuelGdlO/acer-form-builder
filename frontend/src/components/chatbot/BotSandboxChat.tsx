@@ -9,6 +9,7 @@ type Row = {
   id: number | string;
   from: 'usuario' | 'bot';
   mensaje: string;
+  baja_logica?: boolean;
   pending?: boolean;
 };
 
@@ -27,12 +28,15 @@ export function BotSandboxChat() {
   const [text, setText] = useState('');
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
+  const [paused, setPaused] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const poll = useRef<number | null>(null);
 
   const load = async () => {
     const data = await api.getSandboxChat();
     const server: Row[] = Array.isArray(data) ? data : [];
+    setPaused(server.length > 0 && server[server.length - 1]?.baja_logica === true);
     setRows((prev) => {
       const pending = prev.filter(
         (row) => row.pending && !server.some((item) => item.from === 'usuario' && item.mensaje === row.mensaje)
@@ -63,7 +67,12 @@ export function BotSandboxChat() {
     setWaiting(true);
     const started = Date.now();
     try {
-      await api.postSandboxChat(mensaje);
+      const result = await api.postSandboxChat(mensaje);
+      if (result?.paused) {
+        await load();
+        setWaiting(false);
+        return;
+      }
     } catch {
       setWaiting(false);
       setError('No se pudo enviar el mensaje de prueba.');
@@ -93,10 +102,40 @@ export function BotSandboxChat() {
   return (
     <Card className="flex h-[32rem] flex-col">
       <div className="border-b border-border px-4 py-3">
-        <p className="font-display text-sm font-semibold">Caja de arena</p>
-        <p className="text-xs text-muted-foreground">
-          Este chat siempre es de prueba. Usa el bot real y no manda nada por WhatsApp.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-display text-sm font-semibold">Caja de arena</p>
+            <p className="text-xs text-muted-foreground">
+              Este chat siempre es de prueba. Usa el bot real y no manda nada por WhatsApp.
+            </p>
+          </div>
+          {paused ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={resuming}
+              onClick={async () => {
+                setResuming(true);
+                try {
+                  await api.pauseConversationByPhone('0000000099', false);
+                  await load();
+                } catch {
+                  setError('No se pudo reactivar el bot de prueba.');
+                } finally {
+                  setResuming(false);
+                }
+              }}
+            >
+              Reactivar bot
+            </Button>
+          ) : null}
+        </div>
+        {paused ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            El bot está en pausa. Reactívalo a mano para seguir la prueba.
+          </p>
+        ) : null}
       </div>
       <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto p-4">
         {rows.length === 0 ? (

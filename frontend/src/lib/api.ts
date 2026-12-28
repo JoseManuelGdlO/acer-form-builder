@@ -1748,7 +1748,7 @@ class ApiClient {
   }
 
   async postSandboxChat(text: string, token?: string | null) {
-    return this.request<{ ok: boolean }>('/bot/sandbox', {
+    return this.request<{ ok: boolean; paused?: boolean }>('/bot/sandbox', {
       method: 'POST',
       token: token ?? this.getToken(),
       requireAuth: true,

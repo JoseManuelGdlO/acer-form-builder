@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import webpush from 'web-push';
 import { Op } from 'sequelize';
-import { Notification, NotificationRecipient, PushSubscription, User, Role } from '../models';
+import { Notification, NotificationRecipient, PushSubscription, User, Role, Permission } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
 
 const VAPID_ADMIN_EMAIL = process.env.VAPID_ADMIN_EMAIL || 'admin@example.com';
@@ -16,6 +16,7 @@ type CreateCompanyNotificationInput = {
   actionUrl?: string | null;
   data?: Record<string, unknown> | null;
   audienceRoles?: AudienceRole[];
+  audiencePermission?: string;
 };
 
 const normalizeNotificationActionUrl = (
@@ -60,6 +61,7 @@ export const createCompanyNotification = async ({
   actionUrl = null,
   data = null,
   audienceRoles,
+  audiencePermission,
 }: CreateCompanyNotificationInput): Promise<{
   notificationId: string;
   recipientsCount: number;
@@ -74,12 +76,28 @@ export const createCompanyNotification = async ({
         model: Role,
         as: 'role',
         attributes: ['systemKey'],
+        include: audiencePermission
+          ? [
+              {
+                model: Permission,
+                as: 'permissions',
+                attributes: ['key'],
+                through: { attributes: [] },
+              },
+            ]
+          : [],
       },
     ],
   });
 
   const allowedRoles = Array.isArray(audienceRoles) && audienceRoles.length > 0 ? audienceRoles : null;
   const recipients = users.filter((u) => {
+    if (audiencePermission) {
+      const keys = (((u as any).role?.permissions as Array<{ key?: string }> | undefined) ?? []).map(
+        (permission) => permission.key
+      );
+      return keys.includes(audiencePermission);
+    }
     const systemKey = (u as any).role?.systemKey as string | null | undefined;
     if (!allowedRoles) return true;
     if (!systemKey) return false;
@@ -413,7 +431,8 @@ export const createNotification = [
         title,
         actionUrl,
         data,
-        audienceRoles,
+        audienceRoles: type === 'conversation_help' ? undefined : audienceRoles,
+        audiencePermission: type === 'conversation_help' ? 'client_messages.create' : undefined,
       });
 
       res.status(201).json({

@@ -15,6 +15,7 @@ function normalizeFaq(raw: any): FAQ {
     category: raw.category ?? undefined,
     order: raw.order ?? 0,
     isActive: raw.isActive ?? true,
+    isSupport: raw.isSupport === true || raw.is_support === true,
     createdAt: raw.createdAt ? new Date(raw.createdAt) : new Date(),
     updatedAt: raw.updatedAt ? new Date(raw.updatedAt) : new Date(),
   };
@@ -59,6 +60,12 @@ function normalizeBotBehavior(raw: Record<string, unknown>): BotBehavior {
     branchesText: strField(raw, 'branchesText', 'branches_text'),
     socialLinks: strField(raw, 'socialLinks', 'social_links'),
     contactPhone: strField(raw, 'contactPhone', 'contact_phone'),
+    advisorPhrases:
+      strField(raw, 'advisorPhrases', 'advisor_phrases') || DEFAULT_BOT_BEHAVIOR.advisorPhrases,
+    intentQuestion:
+      strField(raw, 'intentQuestion', 'intent_question') || DEFAULT_BOT_BEHAVIOR.intentQuestion,
+    handoffMessage:
+      strField(raw, 'handoffMessage', 'handoff_message') || DEFAULT_BOT_BEHAVIOR.handoffMessage,
   };
 }
 
@@ -78,6 +85,9 @@ function botBehaviorToPayload(b: BotBehavior) {
     branchesText: b.branchesText,
     socialLinks: b.socialLinks,
     contactPhone: b.contactPhone,
+    advisorPhrases: b.advisorPhrases,
+    intentQuestion: b.intentQuestion,
+    handoffMessage: b.handoffMessage,
   };
 }
 
@@ -89,7 +99,7 @@ interface ChatbotStore {
   fetchFAQs: () => Promise<void>;
   fetchBotBehavior: () => Promise<void>;
   flushBotBehavior: () => Promise<void>;
-  addFAQ: (question: string, answer: string, category?: string) => Promise<void>;
+  addFAQ: (question: string, answer: string, category?: string, isSupport?: boolean) => Promise<void>;
   updateFAQ: (id: string, updates: Partial<Omit<FAQ, 'id' | 'createdAt'>>) => Promise<void>;
   deleteFAQ: (id: string) => Promise<void>;
   toggleFAQStatus: (id: string) => Promise<void>;
@@ -146,9 +156,15 @@ export const useChatbotStore = create<ChatbotStore>((set, get) => ({
     }
   },
 
-  addFAQ: async (question, answer, category) => {
+  addFAQ: async (question, answer, category, isSupport) => {
     const order = get().faqs.length;
-    const payload = { question, answer, ...(category != null && category !== '' && { category }), order };
+    const payload = {
+      question,
+      answer,
+      isSupport: isSupport === true,
+      ...(category != null && category !== '' && { category }),
+      order,
+    };
     const raw = await api.createFAQ(payload);
     const normalized = normalizeFaq(raw);
     set((state) => ({ faqs: [...state.faqs, normalized] }));

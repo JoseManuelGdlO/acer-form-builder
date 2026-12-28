@@ -40,18 +40,22 @@ export const ChatbotSettings = () => {
 
   const [tab, setTab] = useState('faqs');
   const [searchTerm, setSearchTerm] = useState('');
+  const [faqFilter, setFaqFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFAQ, setEditingFAQ] = useState<FAQ | null>(null);
 
   const stats = getFAQStats();
 
   const filteredFAQs = faqs
-    .filter(
-      (faq) =>
+    .filter((faq) => {
+      if (faqFilter === 'support' && !faq.isSupport) return false;
+      if (faqFilter === 'answers' && faq.isSupport) return false;
+      return (
         faq.question.toLowerCase().includes(searchTerm.toLowerCase()) ||
         faq.answer.toLowerCase().includes(searchTerm.toLowerCase()) ||
         faq.category?.toLowerCase().includes(searchTerm.toLowerCase())
-    )
+      );
+    })
     .sort((a, b) => a.order - b.order);
 
   const handleEdit = (faq: FAQ) => {
@@ -69,9 +73,9 @@ export const ChatbotSettings = () => {
     }
   };
 
-  const handleSave = async (question: string, answer: string, category?: string) => {
+  const handleSave = async (question: string, answer: string, category?: string, isSupport?: boolean) => {
     try {
-      await addFAQ(question, answer, category);
+      await addFAQ(question, answer, category, isSupport);
       toast.success('FAQ agregada correctamente');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Error al agregar la FAQ');
@@ -147,6 +151,15 @@ export const ChatbotSettings = () => {
               Nueva pregunta
             </Button>
           </Toolbar>
+          <TabBar
+            tabs={[
+              { id: 'all', label: 'Todas' },
+              { id: 'answers', label: 'Respuestas' },
+              { id: 'support', label: 'Soporte' },
+            ]}
+            value={faqFilter}
+            onChange={setFaqFilter}
+          />
 
           {faqsLoading ? (
             <div className="flex justify-center py-16">

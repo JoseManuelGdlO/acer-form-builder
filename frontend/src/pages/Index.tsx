@@ -99,8 +99,13 @@ type NotificationSyncEventData = {
 
 const isWhatsappReplyEvent = (eventData: NotificationSyncEventData | null | undefined): boolean => {
   if (!eventData || eventData.type !== 'NOTIFICATIONS_UPDATED') return false;
-  if (eventData.notificationType === 'whatsapp_reply') return true;
-  return eventData.notificationData?.type === 'whatsapp_reply';
+  if (eventData.notificationType === 'whatsapp_reply' || eventData.notificationType === 'conversation_help') {
+    return true;
+  }
+  return (
+    eventData.notificationData?.type === 'whatsapp_reply' ||
+    eventData.notificationData?.type === 'conversation_help'
+  );
 };
 
 /** Normaliza GET /clients/stats (conteos por status real del cliente). */
