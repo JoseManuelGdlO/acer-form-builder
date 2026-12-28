@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { config } from '../src/config/env';
 import { sendAndAddToChat } from '../src/controllers/messages.controller';
 import type { AuthRequest } from '../src/middleware/auth.middleware';
-import { BotBehavior, Client, Conversations, FAQ, User } from '../src/models';
+import { BotBehavior, BotQuestionLog, Client, Conversations, FAQ, User } from '../src/models';
 
 const PLAYGROUND_ID = 'wamid.playground.550e8400-e29b-41d4-a716-446655440000';
 const REAL_ID = 'wamid.HBgNNTIxNTUxMTExMTExMxUCABBYEjAxMjM0NTY3ODlBQkNERUY';
@@ -67,6 +67,9 @@ describe('POST /api/whatsapp/send body', () => {
     greeting: string;
     advisorPhrases: string;
     handoffMessage: string;
+    unknownMessage: string;
+    helpHint: string;
+    supportPhrases: string;
     responseDelay: number;
   };
 
@@ -81,6 +84,9 @@ describe('POST /api/whatsapp/send body', () => {
       greeting: 'Hola, ¿en qué te ayudo?',
       advisorPhrases: 'hablar con un asesor\nasesor',
       handoffMessage: 'Te paso con una persona.',
+      unknownMessage: 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?',
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+      supportPhrases: 'cuanto me falta por pagar\nme falta por pagar',
       responseDelay: 0,
     };
     config.bridge.apiToken = 'bridge-token';
@@ -97,6 +103,7 @@ describe('POST /api/whatsapp/send body', () => {
     mock.method(Conversations, 'update', async () => [1]);
     mock.method(FAQ, 'findAll', async () => []);
     mock.method(User, 'findAll', async () => []);
+    mock.method(BotQuestionLog, 'create', async () => ({}));
   });
 
   afterEach(() => {
@@ -208,7 +215,7 @@ describe('POST /api/whatsapp/send body', () => {
     assert.equal((res.body as { sandbox?: boolean }).sandbox, true);
   });
 
-  it('en pausa no llama a WhatsApp y el primer mensaje nombra al asesor', async () => {
+  it('en pausa no llama a WhatsApp y el primer mensaje usa el saludo', async () => {
     mock.method(Conversations, 'findAll', async () => [
       { id: 2, phone: PHONE, from: 'usuario', baja_logica: true, mensaje: 'hola' },
     ]);
@@ -225,9 +232,7 @@ describe('POST /api/whatsapp/send body', () => {
     const first = createRes();
     await invoke({ phone: PHONE, mensaje: TEXT }, first);
     assert.equal(first.statusCode, 201);
-    const text = String(sentBody().text);
-    assert.equal(text.startsWith(TEXT), true);
-    assert.match(text, /asesor/);
+    assert.equal(sentBody().text, 'Hola, ¿en qué te ayudo?');
   });
 
   it('en modo de prueba solo envía a los teléfonos de la lista', async () => {
@@ -261,12 +266,26 @@ describe('POST /api/whatsapp/send body', () => {
       },
       res
     );
-    assert.equal(sentBody().text, 'No tengo ese dato. Escríbenos al 6180000000.');
+    assert.match(String(sentBody().text), /No reconozco esa pregunta/);
+    assert.match(String(sentBody().text), /qué viajes hay disponibles/);
   });
 
-  it('si el cliente solo saluda, manda el saludo configurado', async () => {
+  it('si el soporte pregunta por el saldo, canaliza', async () => {
     mock.method(Conversations, 'findAll', async () => [
-      { id: 3, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'Buenos días' },
+      { id: 6, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: '¿cuánto me falta por pagar?' },
+      { id: 5, phone: PHONE, from: 'bot', baja_logica: false, mensaje: 'previo' },
+    ]);
+    stubFetch(200, { ok: true });
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, res);
+    assert.equal(sentBody().text, 'Te paso con una persona.');
+    assert.equal(res.statusCode, 422);
+    assert.equal((res.body as { code?: string }).code, 'BOT_PAUSED');
+  });
+
+  it('si es el primer mensaje, manda el saludo aunque pregunte otra cosa', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 3, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'quiero un viaje a Mazatlán' },
     ]);
     stubFetch(200, { ok: true });
     const res = createRes();

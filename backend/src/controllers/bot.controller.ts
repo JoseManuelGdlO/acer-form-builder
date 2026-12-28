@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import { BotBehavior, Conversations } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
+import sequelizePg, { sequelizeN8nPg } from '../config/database-pg';
 import {
   phoneConversationState,
   recordConversationMessage,
@@ -13,7 +14,10 @@ import {
 } from '../services/botSandbox';
 import {
   DEFAULT_ADVISOR_PHRASES,
+  DEFAULT_HELP_HINT,
   DEFAULT_INTENT_QUESTION,
+  DEFAULT_SUPPORT_PHRASES,
+  DEFAULT_UNKNOWN_MESSAGE,
   HANDOFF_NOTICE,
 } from '../services/botReplyPolicy';
 
@@ -44,6 +48,9 @@ export function serializeBotBehavior(bot: BotBehavior) {
     advisorPhrases: String(p.advisorPhrases ?? p.advisor_phrases ?? '').trim() || DEFAULT_ADVISOR_PHRASES,
     intentQuestion: String(p.intentQuestion ?? p.intent_question ?? '').trim() || DEFAULT_INTENT_QUESTION,
     handoffMessage: String(p.handoffMessage ?? p.handoff_message ?? '').trim() || HANDOFF_NOTICE,
+    supportPhrases: String(p.supportPhrases ?? p.support_phrases ?? '').trim() || DEFAULT_SUPPORT_PHRASES,
+    unknownMessage: String(p.unknownMessage ?? p.unknown_message ?? '').trim() || DEFAULT_UNKNOWN_MESSAGE,
+    helpHint: String(p.helpHint ?? p.help_hint ?? '').trim() || DEFAULT_HELP_HINT,
     createdAt: p.createdAt ?? p.created_at,
     updatedAt: p.updatedAt ?? p.updated_at,
   };
@@ -101,6 +108,9 @@ export const updateBotBehavior = [
   body('advisorPhrases').optional().isString().isLength({ max: 8000 }),
   body('intentQuestion').optional().isString().isLength({ max: 4000 }),
   body('handoffMessage').optional().isString().isLength({ max: 4000 }),
+  body('supportPhrases').optional().isString().isLength({ max: 8000 }),
+  body('unknownMessage').optional().isString().isLength({ max: 4000 }),
+  body('helpHint').optional().isString().isLength({ max: 4000 }),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const errors = validationResult(req);
@@ -151,6 +161,9 @@ export const updateBotBehavior = [
         'advisorPhrases',
         'intentQuestion',
         'handoffMessage',
+        'supportPhrases',
+        'unknownMessage',
+        'helpHint',
       ] as const;
       for (const key of fields) {
         if (req.body[key] !== undefined) patch[key] = req.body[key];
@@ -239,3 +252,24 @@ export const postSandboxChat = [
     res.status(202).json({ ok: true });
   },
 ];
+
+export const deleteSandboxChat = async (req: AuthRequest, res: Response): Promise<void> => {
+  const companyId = req.user?.companyId;
+  if (!companyId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  try {
+    await Conversations.destroy({ where: { companyId, phone: SANDBOX_PHONE } });
+    const stepDelete = {
+      replacements: { companyId, phones: [SANDBOX_PHONE, `521${SANDBOX_PHONE}`] },
+    };
+    const stepSql = 'DELETE FROM steps WHERE company_id = :companyId AND id IN (:phones)';
+    await sequelizePg.query(stepSql, stepDelete);
+    if (sequelizeN8nPg !== sequelizePg) await sequelizeN8nPg.query(stepSql, stepDelete);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete sandbox chat error:', error);
+    res.status(500).json({ error: 'No se pudo reiniciar la caja de arena.' });
+  }
+};

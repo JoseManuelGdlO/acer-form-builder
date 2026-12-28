@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { FAQ, BotBehavior, BotMode, DEFAULT_BOT_BEHAVIOR } from '@/types/chatbot';
+import { FAQ, BotBehavior, BotMode, BotQuestionLogGroup, DEFAULT_BOT_BEHAVIOR } from '@/types/chatbot';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -66,6 +66,11 @@ function normalizeBotBehavior(raw: Record<string, unknown>): BotBehavior {
       strField(raw, 'intentQuestion', 'intent_question') || DEFAULT_BOT_BEHAVIOR.intentQuestion,
     handoffMessage:
       strField(raw, 'handoffMessage', 'handoff_message') || DEFAULT_BOT_BEHAVIOR.handoffMessage,
+    supportPhrases:
+      strField(raw, 'supportPhrases', 'support_phrases') || DEFAULT_BOT_BEHAVIOR.supportPhrases,
+    unknownMessage:
+      strField(raw, 'unknownMessage', 'unknown_message') || DEFAULT_BOT_BEHAVIOR.unknownMessage,
+    helpHint: strField(raw, 'helpHint', 'help_hint') || DEFAULT_BOT_BEHAVIOR.helpHint,
   };
 }
 
@@ -88,15 +93,22 @@ function botBehaviorToPayload(b: BotBehavior) {
     advisorPhrases: b.advisorPhrases,
     intentQuestion: b.intentQuestion,
     handoffMessage: b.handoffMessage,
+    supportPhrases: b.supportPhrases,
+    unknownMessage: b.unknownMessage,
+    helpHint: b.helpHint,
   };
 }
 
 interface ChatbotStore {
   faqs: FAQ[];
   faqsLoading: boolean;
+  questionSuggestions: BotQuestionLogGroup[];
+  questionHistory: BotQuestionLogGroup[];
+  questionLogsLoading: boolean;
   botBehavior: BotBehavior;
   botBehaviorLoading: boolean;
   fetchFAQs: () => Promise<void>;
+  fetchQuestionLogs: () => Promise<void>;
   fetchBotBehavior: () => Promise<void>;
   flushBotBehavior: () => Promise<void>;
   addFAQ: (question: string, answer: string, category?: string, isSupport?: boolean) => Promise<void>;
@@ -111,6 +123,9 @@ interface ChatbotStore {
 export const useChatbotStore = create<ChatbotStore>((set, get) => ({
   faqs: [],
   faqsLoading: false,
+  questionSuggestions: [],
+  questionHistory: [],
+  questionLogsLoading: false,
   botBehavior: DEFAULT_BOT_BEHAVIOR,
   botBehaviorLoading: false,
 
@@ -125,6 +140,25 @@ export const useChatbotStore = create<ChatbotStore>((set, get) => ({
       set({ faqs: [] });
     } finally {
       set({ faqsLoading: false });
+    }
+  },
+
+  fetchQuestionLogs: async () => {
+    set({ questionLogsLoading: true });
+    try {
+      const [suggestions, history] = await Promise.all([
+        api.getQuestionLogs('suggestions'),
+        api.getQuestionLogs('history'),
+      ]);
+      set({
+        questionSuggestions: Array.isArray(suggestions) ? suggestions : [],
+        questionHistory: Array.isArray(history) ? history : [],
+      });
+    } catch (error) {
+      console.error('Failed to fetch question logs:', error);
+      set({ questionSuggestions: [], questionHistory: [] });
+    } finally {
+      set({ questionLogsLoading: false });
     }
   },
 
@@ -168,6 +202,7 @@ export const useChatbotStore = create<ChatbotStore>((set, get) => ({
     const raw = await api.createFAQ(payload);
     const normalized = normalizeFaq(raw);
     set((state) => ({ faqs: [...state.faqs, normalized] }));
+    await get().fetchQuestionLogs();
   },
 
   updateFAQ: async (id, updates) => {

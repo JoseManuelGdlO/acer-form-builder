@@ -21,6 +21,9 @@ interface BotBehaviorAttributes {
   advisorPhrases: string;
   intentQuestion: string;
   handoffMessage: string;
+  supportPhrases: string;
+  unknownMessage: string;
+  helpHint: string;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -41,6 +44,9 @@ interface BotBehaviorCreationAttributes
     | 'advisorPhrases'
     | 'intentQuestion'
     | 'handoffMessage'
+    | 'supportPhrases'
+    | 'unknownMessage'
+    | 'helpHint'
   > {}
 
 export class BotBehavior extends Model<BotBehaviorAttributes, BotBehaviorCreationAttributes> implements BotBehaviorAttributes {
@@ -63,6 +69,9 @@ export class BotBehavior extends Model<BotBehaviorAttributes, BotBehaviorCreatio
   public advisorPhrases!: string;
   public intentQuestion!: string;
   public handoffMessage!: string;
+  public supportPhrases!: string;
+  public unknownMessage!: string;
+  public helpHint!: string;
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
 }
@@ -162,6 +171,23 @@ BotBehavior.init(
       type: DataTypes.TEXT,
       allowNull: false,
       defaultValue: 'A partir de aquí te escribe una persona. Esto ya no es el asistente automático.',
+    },
+    supportPhrases: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue:
+        'cuanto me falta por pagar\nme falta por pagar\nya aparté\nya reserve\nmi viaje\npase de abordar\ndonde esta el camion',
+    },
+    unknownMessage: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?',
+    },
+    helpHint: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue:
+        'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
     },
   },
   {

@@ -6,6 +6,7 @@ import { requireAnyPermission } from '../middleware/permission.middleware';
 const router = Router();
 
 router.get('/', authenticate, faqsController.getAllFAQs);
+router.get('/question-logs', authenticate, faqsController.getQuestionLogs);
 router.get('/:id', authenticate, faqsController.getFAQById);
 
 // Protected routes (write - admin only)

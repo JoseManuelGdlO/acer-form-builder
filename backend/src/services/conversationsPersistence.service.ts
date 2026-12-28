@@ -31,12 +31,13 @@ export async function phoneConversationState(
   companyId: string,
   phone: string,
   transaction?: Transaction
-): Promise<{ paused: boolean; hasBotMessage: boolean; lastUserText: string }> {
+): Promise<{ paused: boolean; hasBotMessage: boolean; lastUserText: string; lastBotText: string }> {
   const rows = await rowsForPhone(companyId, phone, transaction);
   return {
     paused: rows[0]?.baja_logica === true,
     hasBotMessage: rows.some((row) => row.from === 'bot'),
     lastUserText: rows.find((row) => row.from === 'usuario')?.mensaje ?? '',
+    lastBotText: rows.find((row) => row.from === 'bot')?.mensaje ?? '',
   };
 }
 

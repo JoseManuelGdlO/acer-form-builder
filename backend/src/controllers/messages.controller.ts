@@ -3,11 +3,12 @@ import { body, validationResult } from 'express-validator';
 import type { Transaction } from 'sequelize';
 import sequelize from '../config/database';
 import { config } from '../config/env';
-import { BotBehavior, ClientMessage, Client, Conversations, FAQ } from '../models';
+import { BotBehavior, BotQuestionLog, ClientMessage, Client, Conversations, FAQ } from '../models';
 import {
   HANDOFF_NOTICE,
   clampResponseDelay,
   decideBotReply,
+  fold,
   resolveTurnReply,
 } from '../services/botReplyPolicy';
 import { createCompanyNotification } from './notifications.controller';
@@ -249,6 +250,11 @@ export const sendAndAddToChat = [
           advisorPhrases: bot?.advisorPhrases ?? '',
           handoffMessage: bot?.handoffMessage ?? HANDOFF_NOTICE,
           hasBotMessage: state.hasBotMessage,
+          supportPhrases: bot?.supportPhrases ?? '',
+          unknownMessage: bot?.unknownMessage ?? '',
+          helpHint: bot?.helpHint ?? '',
+          lastBotText: state.lastBotText,
+          fallbackMessage: bot?.fallbackMessage ?? '',
           supportFaqs: supportFaqs.map((faq) => ({
             question: faq.question,
             isSupport: faq.isSupport,
@@ -256,6 +262,22 @@ export const sendAndAddToChat = [
           })),
         });
         outgoing = turn.mensaje;
+        if (turn.outcome === 'unknown' || turn.outcome === 'handoff') {
+          const question = state.lastUserText.trim();
+          if (question) {
+            try {
+              await BotQuestionLog.create({
+                companyId,
+                phone: conversationPhone,
+                mensaje: question,
+                folded: fold(question).slice(0, 500),
+                outcome: turn.outcome,
+              });
+            } catch (error) {
+              console.error('No se pudo guardar la pregunta del bot:', error);
+            }
+          }
+        }
         if (turn.handoff) {
           await setConversationPaused(companyId, conversationPhone, true);
           decision = { ...decision, halt: true, mensaje: outgoing, code: 'BOT_PAUSED' };

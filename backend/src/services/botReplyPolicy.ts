@@ -6,9 +6,6 @@ export const DEFAULT_UNAVAILABLE_MESSAGE =
 const UNKNOWN_REPLY =
   'para ese dato especifico, necesitarias consultarlo con un asesor humano';
 
-export const ADVISOR_FIRST_LINE =
-  'Si quieres hablar con un asesor, escríbelo cuando quieras.';
-
 export const HANDOFF_NOTICE =
   'A partir de aquí te escribe una persona. Esto ya no es el asistente automático.';
 
@@ -25,6 +22,22 @@ export const DEFAULT_ADVISOR_PHRASES = [
 
 export const DEFAULT_INTENT_QUESTION =
   '¿Quieres información para comprar un viaje, o necesitas soporte con un viaje que ya tienes? Soporte es, por ejemplo, boletos, pases de abordar, horarios o ubicación del camión.';
+
+export const DEFAULT_SUPPORT_PHRASES = [
+  'cuanto me falta por pagar',
+  'me falta por pagar',
+  'ya aparté',
+  'ya reserve',
+  'mi viaje',
+  'pase de abordar',
+  'donde esta el camion',
+].join('\n');
+
+export const DEFAULT_UNKNOWN_MESSAGE =
+  'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?';
+
+export const DEFAULT_HELP_HINT =
+  'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.';
 
 const GREETING_ONLY = new Set([
   'hola',
@@ -57,6 +70,48 @@ export function asksForAdvisor(text: string, phrasesText = DEFAULT_ADVISOR_PHRAS
     .map(fold)
     .filter(Boolean);
   return phrases.some((phrase) => folded.includes(phrase));
+}
+
+export function asksForSupport(text: string, phrasesText = DEFAULT_SUPPORT_PHRASES): boolean {
+  return asksForAdvisor(text, phrasesText || DEFAULT_SUPPORT_PHRASES);
+}
+
+const ACCEPT_OFFER = new Set(['si', 'ok', 'claro', 'dale', 'va', 'de acuerdo', 'por favor', 'si por favor']);
+
+export function acceptsAdvisorOffer(text: string, advisorPhrases = DEFAULT_ADVISOR_PHRASES): boolean {
+  if (asksForAdvisor(text, advisorPhrases)) return true;
+  const folded = fold(text).replace(/[!¡?¿.,;:]/g, '').trim();
+  return ACCEPT_OFFER.has(folded);
+}
+
+export function offeredAdvisor(lastBotText: string, unknownMessage: string, helpHint: string): boolean {
+  const folded = fold(lastBotText);
+  if (!folded) return false;
+  const unknown = fold(unknownMessage || DEFAULT_UNKNOWN_MESSAGE);
+  const hint = fold(helpHint || DEFAULT_HELP_HINT);
+  if (unknown && folded.includes(unknown)) return true;
+  if (hint && folded.includes(hint)) return true;
+  return folded.includes('asesor');
+}
+
+export function isUnknownReply(
+  mensaje: string,
+  fallbackMessage = '',
+  unknownMessage = DEFAULT_UNKNOWN_MESSAGE
+): boolean {
+  const trimmed = mensaje.trim();
+  if (!trimmed || trimmed === '__UNKNOWN__' || trimmed === '__FALLBACK__') return true;
+  const flat = fold(trimmed);
+  if (flat.includes(UNKNOWN_REPLY) && flat.length < 320) return true;
+  if (fallbackMessage.trim() && fold(trimmed) === fold(fallbackMessage)) return true;
+  if (unknownMessage.trim() && fold(trimmed).includes(fold(unknownMessage))) return true;
+  return false;
+}
+
+export function unknownTurnMessage(unknownMessage: string, helpHint: string): string {
+  const unknown = unknownMessage.trim() || DEFAULT_UNKNOWN_MESSAGE;
+  const hint = helpHint.trim() || DEFAULT_HELP_HINT;
+  return `${unknown}\n\n${hint}`;
 }
 
 export function isGreetingOnly(text: string): boolean {
@@ -152,19 +207,38 @@ export function resolveTurnReply(input: {
   handoffMessage: string;
   hasBotMessage: boolean;
   supportFaqs: Array<{ question: string; isSupport?: boolean; isActive?: boolean }>;
-}): { mensaje: string; handoff: boolean } {
+  supportPhrases?: string;
+  unknownMessage?: string;
+  helpHint?: string;
+  lastBotText?: string;
+  fallbackMessage?: string;
+}): { mensaje: string; handoff: boolean; outcome?: 'unknown' | 'handoff' } {
   const handoffMessage = input.handoffMessage.trim() || HANDOFF_NOTICE;
+  const unknownMessage = (input.unknownMessage ?? '').trim() || DEFAULT_UNKNOWN_MESSAGE;
+  const helpHint = (input.helpHint ?? '').trim() || DEFAULT_HELP_HINT;
   if (
     asksForAdvisor(input.lastUserText, input.advisorPhrases) ||
+    asksForSupport(input.lastUserText, input.supportPhrases ?? DEFAULT_SUPPORT_PHRASES) ||
     matchesSupportFaq(input.lastUserText, input.supportFaqs)
   ) {
-    return { mensaje: handoffMessage, handoff: true };
+    return { mensaje: handoffMessage, handoff: true, outcome: 'handoff' };
   }
-  if (isGreetingOnly(input.lastUserText)) {
+  if (!input.hasBotMessage) {
     const greeting = input.greeting.trim() || input.llmMensaje;
     return { mensaje: greeting, handoff: false };
   }
-  let mensaje = input.llmMensaje;
-  if (!input.hasBotMessage) mensaje = `${mensaje}\n\n${ADVISOR_FIRST_LINE}`;
-  return { mensaje, handoff: false };
+  if (
+    offeredAdvisor(input.lastBotText ?? '', unknownMessage, helpHint) &&
+    acceptsAdvisorOffer(input.lastUserText, input.advisorPhrases)
+  ) {
+    return { mensaje: handoffMessage, handoff: true, outcome: 'handoff' };
+  }
+  if (isUnknownReply(input.llmMensaje, input.fallbackMessage ?? '', unknownMessage)) {
+    return {
+      mensaje: unknownTurnMessage(unknownMessage, helpHint),
+      handoff: false,
+      outcome: 'unknown',
+    };
+  }
+  return { mensaje: input.llmMensaje, handoff: false };
 }

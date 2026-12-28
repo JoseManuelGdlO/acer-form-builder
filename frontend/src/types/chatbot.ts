@@ -30,6 +30,17 @@ export interface BotBehavior {
   advisorPhrases: string;
   intentQuestion: string;
   handoffMessage: string;
+  supportPhrases: string;
+  unknownMessage: string;
+  helpHint: string;
+}
+
+export interface BotQuestionLogGroup {
+  folded: string;
+  mensaje: string;
+  count: number;
+  outcome: 'unknown' | 'handoff' | string;
+  lastAt: string;
 }
 
 export const DEFAULT_BOT_BEHAVIOR: BotBehavior = {
@@ -52,4 +63,9 @@ export const DEFAULT_BOT_BEHAVIOR: BotBehavior = {
   intentQuestion:
     '¿Quieres información para comprar un viaje, o necesitas soporte con un viaje que ya tienes? Soporte es, por ejemplo, boletos, pases de abordar, horarios o ubicación del camión.',
   handoffMessage: 'A partir de aquí te escribe una persona. Esto ya no es el asistente automático.',
+  supportPhrases:
+    'cuanto me falta por pagar\nme falta por pagar\nya aparté\nya reserve\nmi viaje\npase de abordar\ndonde esta el camion',
+  unknownMessage: 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?',
+  helpHint:
+    'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
 };

@@ -186,7 +186,7 @@ export const BotBehaviorSettings = ({ behavior, onUpdate, onFlush }: BotBehavior
               className="min-h-28"
               rows={3}
             />
-            <FieldHelp>Se usa cuando el cliente solo saluda. No incluyas viajes ni promociones.</FieldHelp>
+            <FieldHelp>Se usa en el primer mensaje, sea cual sea. Después el cliente pregunta lo que quiera. No incluyas viajes ni promociones.</FieldHelp>
           </div>
           <div className="space-y-2">
             <Label htmlFor="fallback" className="text-xs font-medium">
@@ -199,7 +199,7 @@ export const BotBehaviorSettings = ({ behavior, onUpdate, onFlush }: BotBehavior
               placeholder="Lo siento, no tengo información sobre esa consulta..."
               rows={2}
             />
-            <FieldHelp>El bot envía este texto cuando no entiende o no tiene el dato.</FieldHelp>
+            <FieldHelp>Si el flujo manda este texto, el bot lo trata como pregunta no reconocida.</FieldHelp>
           </div>
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -234,6 +234,43 @@ export const BotBehaviorSettings = ({ behavior, onUpdate, onFlush }: BotBehavior
               rows={6}
             />
             <FieldHelp>Si el cliente escribe alguna de estas frases, el bot se pausa y espera a una persona.</FieldHelp>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="support-phrases" className="text-xs font-medium">
+              Frases de soporte
+            </Label>
+            <Textarea
+              id="support-phrases"
+              value={behavior.supportPhrases}
+              onChange={(e) => onUpdate({ supportPhrases: e.target.value })}
+              placeholder="Una frase por línea"
+              rows={6}
+            />
+            <FieldHelp>Viaje ya comprado o saldo pendiente: el bot canaliza directo, sin preguntar si quiere asesor.</FieldHelp>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="unknown-message" className="text-xs font-medium">
+              Mensaje cuando no reconoce
+            </Label>
+            <Textarea
+              id="unknown-message"
+              value={behavior.unknownMessage}
+              onChange={(e) => onUpdate({ unknownMessage: e.target.value })}
+              rows={3}
+            />
+            <FieldHelp>Si no está en las FAQs, ofrece un asesor y el chat sigue abierto.</FieldHelp>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="help-hint" className="text-xs font-medium">
+              Recordatorio de lo que sí puede hacer
+            </Label>
+            <Textarea
+              id="help-hint"
+              value={behavior.helpHint}
+              onChange={(e) => onUpdate({ helpHint: e.target.value })}
+              rows={3}
+            />
+            <FieldHelp>Se agrega cuando no reconoce la pregunta: viajes disponibles, cómo reservar o pedir un asesor.</FieldHelp>
           </div>
           <div className="space-y-2">
             <Label htmlFor="intent-question" className="text-xs font-medium">

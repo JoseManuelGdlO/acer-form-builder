@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Toolbar } from '@/components/layout/Toolbar';
 import { TabBar } from '@/components/layout/TabBar';
 import { SectionTitle } from '@/components/layout/SectionTitle';
+import { StatusBadge } from '@/components/layout/StatusBadge';
 import { Bot, Plus, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -17,9 +18,13 @@ export const ChatbotSettings = () => {
   const {
     faqs,
     faqsLoading,
+    questionSuggestions,
+    questionHistory,
+    questionLogsLoading,
     botBehavior,
     botBehaviorLoading,
     fetchFAQs,
+    fetchQuestionLogs,
     fetchBotBehavior,
     flushBotBehavior,
     addFAQ,
@@ -32,17 +37,19 @@ export const ChatbotSettings = () => {
 
   useEffect(() => {
     fetchFAQs();
+    fetchQuestionLogs();
     fetchBotBehavior();
     return () => {
       void flushBotBehavior();
     };
-  }, [fetchFAQs, fetchBotBehavior, flushBotBehavior]);
+  }, [fetchFAQs, fetchQuestionLogs, fetchBotBehavior, flushBotBehavior]);
 
   const [tab, setTab] = useState('faqs');
   const [searchTerm, setSearchTerm] = useState('');
   const [faqFilter, setFaqFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFAQ, setEditingFAQ] = useState<FAQ | null>(null);
+  const [draftQuestion, setDraftQuestion] = useState('');
 
   const stats = getFAQStats();
 
@@ -102,7 +109,10 @@ export const ChatbotSettings = () => {
 
   const handleCloseModal = (open: boolean) => {
     setIsModalOpen(open);
-    if (!open) setEditingFAQ(null);
+    if (!open) {
+      setEditingFAQ(null);
+      setDraftQuestion('');
+    }
   };
 
   const handleFlushBehavior = async () => {
@@ -130,6 +140,7 @@ export const ChatbotSettings = () => {
       <TabBar
         tabs={[
           { id: 'faqs', label: 'Preguntas frecuentes' },
+          { id: 'history', label: 'Historial' },
           { id: 'behavior', label: 'Comportamiento' },
           { id: 'sandbox', label: 'Caja de arena' },
         ]}
@@ -139,8 +150,70 @@ export const ChatbotSettings = () => {
 
       {tab === 'sandbox' ? (
         <BotSandboxChat />
+      ) : tab === 'history' ? (
+        <Card className="p-5">
+          <SectionTitle title="Historial" />
+          {questionLogsLoading ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="size-8 animate-spin text-primary" />
+            </div>
+          ) : questionHistory.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Cuando el bot no reconozca preguntas o canalice a un asesor, aquí verás el histórico.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {questionHistory.map((row) => (
+                <div key={row.folded} className="flex items-start justify-between gap-4 py-3">
+                  <div>
+                    <p className="text-sm text-foreground">{row.mensaje}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{row.count} {row.count === 1 ? 'vez' : 'veces'}</p>
+                  </div>
+                  <StatusBadge tone={row.outcome === 'handoff' ? 'warning' : 'neutral'}>
+                    {row.outcome === 'handoff' ? 'Asesor' : 'No entendido'}
+                  </StatusBadge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       ) : tab === 'faqs' ? (
         <>
+          <Card className="mb-4 border-warning/40 bg-warning/10 p-5">
+            <SectionTitle title="Sugerencias" />
+            {questionLogsLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="size-6 animate-spin text-primary" />
+              </div>
+            ) : questionSuggestions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Cuando el bot no reconozca preguntas, aquí verás las más repetidas.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {questionSuggestions.map((row) => (
+                  <div key={row.folded} className="flex items-center justify-between gap-4 py-3">
+                    <div>
+                      <p className="text-sm text-foreground">{row.mensaje}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{row.count} {row.count === 1 ? 'vez' : 'veces'}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingFAQ(null);
+                        setDraftQuestion(row.mensaje);
+                        setIsModalOpen(true);
+                      }}
+                    >
+                      Crear pregunta
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
           <Toolbar
             search={searchTerm}
             onSearchChange={setSearchTerm}
@@ -216,6 +289,7 @@ export const ChatbotSettings = () => {
         open={isModalOpen}
         onOpenChange={handleCloseModal}
         faq={editingFAQ}
+        draftQuestion={draftQuestion}
         onSave={handleSave}
         onUpdate={handleUpdate}
       />

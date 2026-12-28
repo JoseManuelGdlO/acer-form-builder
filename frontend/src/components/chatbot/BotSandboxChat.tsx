@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, RotateCcw, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -30,6 +30,7 @@ export function BotSandboxChat() {
   const [error, setError] = useState('');
   const [paused, setPaused] = useState(false);
   const [resuming, setResuming] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const poll = useRef<number | null>(null);
 
@@ -109,27 +110,57 @@ export function BotSandboxChat() {
               Este chat siempre es de prueba. Usa el bot real y no manda nada por WhatsApp.
             </p>
           </div>
-          {paused ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {paused ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={resuming || resetting}
+                onClick={async () => {
+                  setResuming(true);
+                  try {
+                    await api.pauseConversationByPhone('0000000099', false);
+                    await load();
+                  } catch {
+                    setError('No se pudo reactivar el bot de prueba.');
+                  } finally {
+                    setResuming(false);
+                  }
+                }}
+              >
+                Reactivar bot
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={resuming}
+              disabled={resetting || waiting}
               onClick={async () => {
-                setResuming(true);
+                setResetting(true);
+                setError('');
+                if (poll.current) {
+                  window.clearInterval(poll.current);
+                  poll.current = null;
+                }
+                setWaiting(false);
                 try {
-                  await api.pauseConversationByPhone('0000000099', false);
-                  await load();
+                  await api.resetSandboxChat();
+                  setPaused(false);
+                  setRows([]);
+                  setText('');
                 } catch {
-                  setError('No se pudo reactivar el bot de prueba.');
+                  setError('No se pudo reiniciar el chat.');
                 } finally {
-                  setResuming(false);
+                  setResetting(false);
                 }
               }}
             >
-              Reactivar bot
+              {resetting ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+              Reiniciar chat
             </Button>
-          ) : null}
+          </div>
         </div>
         {paused ? (
           <p className="mt-2 text-xs text-muted-foreground">
