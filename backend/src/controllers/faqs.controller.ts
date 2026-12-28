@@ -56,6 +56,7 @@ export const createFAQ = [
   body('question').notEmpty().withMessage('Question is required'),
   body('answer').notEmpty().withMessage('Answer is required'),
   body('order').optional().isInt(),
+  body('isSupport').optional().isBoolean(),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const errors = validationResult(req);
@@ -64,7 +65,7 @@ export const createFAQ = [
         return;
       }
 
-      const { question, answer, category, order } = req.body;
+      const { question, answer, category, order, isSupport } = req.body;
       const companyId = req.user?.companyId;
       if (!companyId) {
         res.status(401).json({ error: 'Authentication required' });
@@ -75,6 +76,7 @@ export const createFAQ = [
         question,
         answer,
         isActive: true,
+        isSupport: isSupport === true,
         order: order != null ? Number(order) : 0,
         ...(category != null && category !== '' && { category }),
       });
@@ -91,6 +93,7 @@ export const updateFAQ = [
   body('answer').optional().notEmpty(),
   body('order').optional().isInt(),
   body('isActive').optional().isBoolean(),
+  body('isSupport').optional().isBoolean(),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const errors = validationResult(req);
@@ -112,7 +115,11 @@ export const updateFAQ = [
         return;
       }
 
-      await faq.update(req.body);
+      const patch: Record<string, unknown> = {};
+      for (const key of ['question', 'answer', 'category', 'order', 'isActive', 'isSupport'] as const) {
+        if (req.body[key] !== undefined) patch[key] = req.body[key];
+      }
+      await faq.update(patch);
       res.json(faq);
     } catch (error) {
       console.error('Update FAQ error:', error);

@@ -9,11 +9,13 @@ interface FAQAttributes {
   category?: string;
   order: number;
   isActive: boolean;
+  isSupport: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
-interface FAQCreationAttributes extends Optional<FAQAttributes, 'id' | 'createdAt' | 'updatedAt'> {}
+interface FAQCreationAttributes
+  extends Optional<FAQAttributes, 'id' | 'createdAt' | 'updatedAt' | 'isSupport'> {}
 
 export class FAQ extends Model<FAQAttributes, FAQCreationAttributes> implements FAQAttributes {
   public id!: string;
@@ -23,6 +25,7 @@ export class FAQ extends Model<FAQAttributes, FAQCreationAttributes> implements 
   public category?: string;
   public order!: number;
   public isActive!: boolean;
+  public isSupport!: boolean;
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
 }
@@ -63,6 +66,11 @@ FAQ.init(
     isActive: {
       type: DataTypes.BOOLEAN,
       defaultValue: true,
+      allowNull: false,
+    },
+    isSupport: {
+      type: DataTypes.BOOLEAN,
+      defaultValue: false,
       allowNull: false,
     },
   },

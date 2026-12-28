@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
-import { Conversations, Client } from '../models';
+import { Conversations, Client, BotBehavior } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { createCompanyNotification } from './notifications.controller';
@@ -310,7 +310,10 @@ const bajaLogicaConv = [
 
       let notified = false;
       if (req.body.notify === true) {
-        const notice = baja_logica ? HANDOFF_NOTICE : RESUME_NOTICE;
+        const bot = baja_logica ? await BotBehavior.findOne({ where: { companyId } }) : null;
+        const notice = baja_logica
+          ? (bot?.handoffMessage || '').trim() || HANDOFF_NOTICE
+          : RESUME_NOTICE;
         try {
           await recordConversationMessage({
             companyId,

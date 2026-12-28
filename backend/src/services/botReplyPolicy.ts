@@ -14,8 +14,75 @@ export const HANDOFF_NOTICE =
 
 export const RESUME_NOTICE = 'El asistente automático vuelve a responder.';
 
-export function asksForAdvisor(text: string): boolean {
-  return /\b(asesor\w*|humano|persona)\b/.test(fold(text));
+export const DEFAULT_ADVISOR_PHRASES = [
+  'hablar con un asesor',
+  'quiero un asesor',
+  'pásame con una persona',
+  'quiero hablar con alguien',
+  'atención humana',
+  'asesor',
+].join('\n');
+
+export const DEFAULT_INTENT_QUESTION =
+  '¿Quieres información para comprar un viaje, o necesitas soporte con un viaje que ya tienes? Soporte es, por ejemplo, boletos, pases de abordar, horarios o ubicación del camión.';
+
+const GREETING_ONLY = new Set([
+  'hola',
+  'holi',
+  'hey',
+  'hello',
+  'buen dia',
+  'buenos dias',
+  'buenas',
+  'buenas tardes',
+  'buenas noches',
+  'que tal',
+  'que onda',
+]);
+
+export function fold(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function asksForAdvisor(text: string, phrasesText = DEFAULT_ADVISOR_PHRASES): boolean {
+  const folded = fold(text);
+  if (!folded) return false;
+  const phrases = String(phrasesText || DEFAULT_ADVISOR_PHRASES)
+    .split(/\n+/)
+    .map(fold)
+    .filter(Boolean);
+  return phrases.some((phrase) => folded.includes(phrase));
+}
+
+export function isGreetingOnly(text: string): boolean {
+  const folded = fold(text).replace(/[!¡?¿.,;:]/g, '').trim();
+  return GREETING_ONLY.has(folded);
+}
+
+/** shortcut: coincidencia por texto de la pregunta, pasar a similitud si hay falsos positivos. */
+export function matchesSupportFaq(
+  text: string,
+  faqs: Array<{ question: string; isSupport?: boolean; isActive?: boolean }>
+): boolean {
+  const folded = fold(text);
+  if (folded.length < 4) return false;
+  return faqs.some((faq) => {
+    if (faq.isSupport !== true || faq.isActive === false) return false;
+    const question = fold(faq.question).replace(/[!¡?¿.,;:]/g, '').trim();
+    if (question.length < 4) return false;
+    return folded.includes(question) || (folded.length >= 8 && question.includes(folded));
+  });
+}
+
+export function clampResponseDelay(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(5000, Math.round(n));
 }
 
 export function normalizeBotMode(mode: unknown, isActive: unknown): BotMode {
@@ -36,15 +103,6 @@ export function phoneInTestList(phone: string, listText: string): boolean {
     .map(lastPhoneDigits)
     .filter((item) => item.length >= 7)
     .some((item) => item === incoming || item.endsWith(incoming) || incoming.endsWith(item));
-}
-
-function fold(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 /** Si el agente contestó con el texto fijo de "no entiendo", usa el mensaje configurado. */
@@ -84,4 +142,29 @@ export function decideBotReply(input: {
     send: true,
     mensaje: applyFallbackMessage(input.mensaje, input.fallbackMessage),
   };
+}
+
+export function resolveTurnReply(input: {
+  lastUserText: string;
+  llmMensaje: string;
+  greeting: string;
+  advisorPhrases: string;
+  handoffMessage: string;
+  hasBotMessage: boolean;
+  supportFaqs: Array<{ question: string; isSupport?: boolean; isActive?: boolean }>;
+}): { mensaje: string; handoff: boolean } {
+  const handoffMessage = input.handoffMessage.trim() || HANDOFF_NOTICE;
+  if (
+    asksForAdvisor(input.lastUserText, input.advisorPhrases) ||
+    matchesSupportFaq(input.lastUserText, input.supportFaqs)
+  ) {
+    return { mensaje: handoffMessage, handoff: true };
+  }
+  if (isGreetingOnly(input.lastUserText)) {
+    const greeting = input.greeting.trim() || input.llmMensaje;
+    return { mensaje: greeting, handoff: false };
+  }
+  let mensaje = input.llmMensaje;
+  if (!input.hasBotMessage) mensaje = `${mensaje}\n\n${ADVISOR_FIRST_LINE}`;
+  return { mensaje, handoff: false };
 }

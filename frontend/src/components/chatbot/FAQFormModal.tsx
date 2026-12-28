@@ -11,12 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 
 interface FAQFormModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   faq?: FAQ | null;
-  onSave: (question: string, answer: string, category?: string) => void;
+  onSave: (question: string, answer: string, category?: string, isSupport?: boolean) => void;
   onUpdate?: (id: string, updates: Partial<FAQ>) => void;
 }
 
@@ -30,6 +31,7 @@ export const FAQFormModal = ({
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [category, setCategory] = useState('');
+  const [isSupport, setIsSupport] = useState(false);
   const [errors, setErrors] = useState<{ question?: string; answer?: string }>({});
 
   const isEditing = !!faq;
@@ -39,10 +41,12 @@ export const FAQFormModal = ({
       setQuestion(faq.question);
       setAnswer(faq.answer);
       setCategory(faq.category || '');
+      setIsSupport(faq.isSupport === true);
     } else {
       setQuestion('');
       setAnswer('');
       setCategory('');
+      setIsSupport(false);
     }
     setErrors({});
   }, [faq, open]);
@@ -70,9 +74,10 @@ export const FAQFormModal = ({
         question: question.trim(),
         answer: answer.trim(),
         category: category.trim() || undefined,
+        isSupport,
       });
     } else {
-      onSave(question.trim(), answer.trim(), category.trim() || undefined);
+      onSave(question.trim(), answer.trim(), category.trim() || undefined, isSupport);
     }
 
     onOpenChange(false);
@@ -111,6 +116,11 @@ export const FAQFormModal = ({
               className={errors.answer ? 'border-destructive' : ''}
             />
             {errors.answer ? <p className="text-sm text-destructive">{errors.answer}</p> : null}
+            {isSupport ? (
+              <p className="text-xs text-muted-foreground">
+                Si es soporte, el bot no envía esta respuesta: pausa el chat y avisa al equipo.
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
@@ -120,6 +130,23 @@ export const FAQFormModal = ({
               placeholder="Ej: Documentos, Precios, Tiempos..."
               value={category}
               onChange={(e) => setCategory(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-3">
+            <div>
+              <Label htmlFor="faq-support" className="text-sm font-medium">
+                Canalizar a asesor (soporte)
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Actívalo si esta pregunta es de un viaje ya comprado, boleto, pase de abordar u otro soporte.
+              </p>
+            </div>
+            <Switch
+              id="faq-support"
+              checked={isSupport}
+              onCheckedChange={setIsSupport}
+              aria-label="Canalizar a asesor si es soporte"
             />
           </div>
         </div>

@@ -18,6 +18,9 @@ interface BotBehaviorAttributes {
   branchesText: string | null;
   socialLinks: string | null;
   contactPhone: string | null;
+  advisorPhrases: string;
+  intentQuestion: string;
+  handoffMessage: string;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -35,6 +38,9 @@ interface BotBehaviorCreationAttributes
     | 'testPhones'
     | 'unavailableMessage'
     | 'sendUnavailableMessage'
+    | 'advisorPhrases'
+    | 'intentQuestion'
+    | 'handoffMessage'
   > {}
 
 export class BotBehavior extends Model<BotBehaviorAttributes, BotBehaviorCreationAttributes> implements BotBehaviorAttributes {
@@ -54,6 +60,9 @@ export class BotBehavior extends Model<BotBehaviorAttributes, BotBehaviorCreatio
   public branchesText!: string | null;
   public socialLinks!: string | null;
   public contactPhone!: string | null;
+  public advisorPhrases!: string;
+  public intentQuestion!: string;
+  public handoffMessage!: string;
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
 }
@@ -136,6 +145,23 @@ BotBehavior.init(
     contactPhone: {
       type: DataTypes.STRING(64),
       allowNull: true,
+    },
+    advisorPhrases: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue:
+        'hablar con un asesor\nquiero un asesor\npásame con una persona\nquiero hablar con alguien\natención humana\nasesor',
+    },
+    intentQuestion: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue:
+        '¿Quieres información para comprar un viaje, o necesitas soporte con un viaje que ya tienes? Soporte es, por ejemplo, boletos, pases de abordar, horarios o ubicación del camión.',
+    },
+    handoffMessage: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: 'A partir de aquí te escribe una persona. Esto ya no es el asistente automático.',
     },
   },
   {

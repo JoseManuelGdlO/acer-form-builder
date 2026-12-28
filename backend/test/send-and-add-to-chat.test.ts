@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { config } from '../src/config/env';
 import { sendAndAddToChat } from '../src/controllers/messages.controller';
 import type { AuthRequest } from '../src/middleware/auth.middleware';
-import { BotBehavior, Client, Conversations } from '../src/models';
+import { BotBehavior, Client, Conversations, FAQ, User } from '../src/models';
 
 const PLAYGROUND_ID = 'wamid.playground.550e8400-e29b-41d4-a716-446655440000';
 const REAL_ID = 'wamid.HBgNNTIxNTUxMTExMTExMxUCABBYEjAxMjM0NTY3ODlBQkNERUY';
@@ -64,6 +64,10 @@ describe('POST /api/whatsapp/send body', () => {
     testPhones: string;
     fallbackMessage: string;
     unavailableMessage: string;
+    greeting: string;
+    advisorPhrases: string;
+    handoffMessage: string;
+    responseDelay: number;
   };
 
   beforeEach(() => {
@@ -74,6 +78,10 @@ describe('POST /api/whatsapp/send body', () => {
       testPhones: '',
       fallbackMessage: 'Lo siento, no entendí.',
       unavailableMessage: '',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'hablar con un asesor\nasesor',
+      handoffMessage: 'Te paso con una persona.',
+      responseDelay: 0,
     };
     config.bridge.apiToken = 'bridge-token';
     config.bridge.baseUrl = 'http://asistente.test';
@@ -87,6 +95,8 @@ describe('POST /api/whatsapp/send body', () => {
       { id: 1, phone: PHONE, from: 'bot', baja_logica: false, mensaje: 'previo' },
     ]);
     mock.method(Conversations, 'update', async () => [1]);
+    mock.method(FAQ, 'findAll', async () => []);
+    mock.method(User, 'findAll', async () => []);
   });
 
   afterEach(() => {
@@ -253,4 +263,42 @@ describe('POST /api/whatsapp/send body', () => {
     );
     assert.equal(sentBody().text, 'No tengo ese dato. Escríbenos al 6180000000.');
   });
+
+  it('si el cliente solo saluda, manda el saludo configurado', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 3, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'Buenos días' },
+    ]);
+    stubFetch(200, { ok: true });
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: 'Tenemos viajes disponibles' }, res);
+    assert.equal(sentBody().text, 'Hola, ¿en qué te ayudo?');
+    assert.equal(res.statusCode, 201);
+  });
+
+  it('si pide asesor, pausa y manda el mensaje de canalización', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 4, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'quiero hablar con un asesor' },
+    ]);
+    stubFetch(200, { ok: true });
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, res);
+    assert.equal(sentBody().text, 'Te paso con una persona.');
+    assert.equal(res.statusCode, 422);
+    assert.equal((res.body as { code?: string }).code, 'BOT_PAUSED');
+  });
+
+  it('en la caja de arena, si pide asesor, pausa y avisa al equipo', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 5, phone: '0000000099', from: 'usuario', baja_logica: false, mensaje: 'quiero hablar con un asesor' },
+    ]);
+    global.fetch = async () => {
+      throw new Error('no debía llamar al bridge');
+    };
+    const res = createRes();
+    await invoke({ phone: '5210000000099', mensaje: TEXT }, res);
+    assert.equal(res.statusCode, 422);
+    assert.equal((res.body as { code?: string }).code, 'BOT_PAUSED');
+    assert.equal((User.findAll as unknown as { mock: { calls: unknown[] } }).mock.calls.length > 0, true);
+  });
 });
+

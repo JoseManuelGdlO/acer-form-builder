@@ -5,6 +5,7 @@ export interface FAQ {
   category?: string;
   order: number;
   isActive: boolean;
+  isSupport: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +27,9 @@ export interface BotBehavior {
   branchesText: string;
   socialLinks: string;
   contactPhone: string;
+  advisorPhrases: string;
+  intentQuestion: string;
+  handoffMessage: string;
 }
 
 export const DEFAULT_BOT_BEHAVIOR: BotBehavior = {
@@ -43,4 +47,9 @@ export const DEFAULT_BOT_BEHAVIOR: BotBehavior = {
   branchesText: '',
   socialLinks: '',
   contactPhone: '',
+  advisorPhrases:
+    'hablar con un asesor\nquiero un asesor\npásame con una persona\nquiero hablar con alguien\natención humana\nasesor',
+  intentQuestion:
+    '¿Quieres información para comprar un viaje, o necesitas soporte con un viaje que ya tienes? Soporte es, por ejemplo, boletos, pases de abordar, horarios o ubicación del camión.',
+  handoffMessage: 'A partir de aquí te escribe una persona. Esto ya no es el asistente automático.',
 };

@@ -70,6 +70,9 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   } = useNotifications();
 
   const [open, setOpen] = useState(false);
+  const [pushHint, setPushHint] = useState(
+    typeof Notification !== 'undefined' && Notification.permission !== 'granted'
+  );
 
   useEffect(() => {
     fetchNotifications().catch(() => undefined);
@@ -122,6 +125,23 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
           {unreadCount > 0 ? <span className="text-xs text-muted-foreground">{unreadCount} nuevas</span> : null}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {pushHint ? (
+          <div className="space-y-2 p-3">
+            <p className="text-xs text-muted-foreground">
+              Activa las notificaciones para enterarte cuando un cliente pida asesor o soporte.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={async () => {
+                const enabled = await ensurePushEnabled();
+                setPushHint(!enabled);
+              }}
+            >
+              Activar notificaciones
+            </Button>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
