@@ -3,11 +3,12 @@ import { body, validationResult } from 'express-validator';
 import type { Transaction } from 'sequelize';
 import sequelize from '../config/database';
 import { config } from '../config/env';
-import { BotBehavior, ClientMessage, Client, Conversations, FAQ } from '../models';
+import { BotBehavior, BotQuestionLog, ClientMessage, Client, Conversations, FAQ } from '../models';
 import {
   HANDOFF_NOTICE,
   clampResponseDelay,
   decideBotReply,
+  fold,
   resolveTurnReply,
 } from '../services/botReplyPolicy';
 import { createCompanyNotification } from './notifications.controller';
@@ -237,6 +238,7 @@ export const sendAndAddToChat = [
         return;
       }
       let outgoing = decision.mensaje;
+      let followUp = '';
       if (!decision.halt) {
         const supportFaqs = await FAQ.findAll({
           where: { companyId, isActive: true, isSupport: true },
@@ -249,6 +251,11 @@ export const sendAndAddToChat = [
           advisorPhrases: bot?.advisorPhrases ?? '',
           handoffMessage: bot?.handoffMessage ?? HANDOFF_NOTICE,
           hasBotMessage: state.hasBotMessage,
+          supportPhrases: bot?.supportPhrases ?? '',
+          unknownMessage: bot?.unknownMessage ?? '',
+          helpHint: bot?.helpHint ?? '',
+          lastBotText: state.lastBotText,
+          fallbackMessage: bot?.fallbackMessage ?? '',
           supportFaqs: supportFaqs.map((faq) => ({
             question: faq.question,
             isSupport: faq.isSupport,
@@ -256,6 +263,28 @@ export const sendAndAddToChat = [
           })),
         });
         outgoing = turn.mensaje;
+        followUp = turn.followUp?.trim() ?? '';
+        if (turn.outcome === 'unknown' || turn.outcome === 'handoff') {
+          const question = state.lastUserText.trim();
+          if (question) {
+            try {
+              await BotQuestionLog.create({
+                companyId,
+                phone: conversationPhone,
+                mensaje: question,
+                folded: fold(question).slice(0, 500),
+                outcome: turn.outcome,
+              });
+            } catch (error) {
+              console.error('No se pudo guardar la pregunta del bot:', {
+                companyId,
+                phone: conversationPhone,
+                outcome: turn.outcome,
+                error,
+              });
+            }
+          }
+        }
         if (turn.handoff) {
           await setConversationPaused(companyId, conversationPhone, true);
           decision = { ...decision, halt: true, mensaje: outgoing, code: 'BOT_PAUSED' };
@@ -265,13 +294,23 @@ export const sendAndAddToChat = [
       const delayMs = clampResponseDelay(bot?.responseDelay ?? 0);
       if (delayMs > 0) await sleep(delayMs);
 
+      const replies = followUp ? [outgoing, followUp] : [outgoing];
+
       if (sandbox) {
-        const record = await recordConversationMessage({
+        let record = await recordConversationMessage({
           companyId,
           phone: SANDBOX_PHONE,
-          mensaje: outgoing,
+          mensaje: replies[0],
           from: 'bot',
         });
+        for (const text of replies.slice(1)) {
+          record = await recordConversationMessage({
+            companyId,
+            phone: SANDBOX_PHONE,
+            mensaje: text,
+            from: 'bot',
+          });
+        }
         if (decision.halt && decision.code === 'BOT_PAUSED') {
           await notifyConversationHelp(companyId, SANDBOX_PHONE, null);
           respondAfterSend(res, decision, { ...record.get({ plain: true }), sandbox: true });
@@ -300,48 +339,50 @@ export const sendAndAddToChat = [
         return;
       }
 
-      const bridgeBody: {
-        phoneNumberId: string;
-        to: string;
-        text: string;
-        messageId?: string;
-      } = {
-        phoneNumberId,
-        to: phone,
-        text: outgoing,
-      };
-      if (typeof messageId === 'string' && messageId !== '') {
-        bridgeBody.messageId = messageId;
-      }
+      for (let i = 0; i < replies.length; i++) {
+        const bridgeBody: {
+          phoneNumberId: string;
+          to: string;
+          text: string;
+          messageId?: string;
+        } = {
+          phoneNumberId,
+          to: phone,
+          text: replies[i],
+        };
+        if (i === 0 && typeof messageId === 'string' && messageId !== '') {
+          bridgeBody.messageId = messageId;
+        }
 
-      let bridgeResponse: globalThis.Response;
-      try {
-        bridgeResponse = await fetch(`${baseUrl}/api/whatsapp/send`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(bridgeBody),
-        });
-      } catch (networkErr) {
-        console.error('sendAndAddToChat bridge network error:', networkErr, bridgeBody);
-        res.status(502).json({
-          error: 'No se pudo contactar el bridge de WhatsApp.',
-          code: 'BRIDGE_SEND_FAILED',
-        });
-        return;
-      }
+        let bridgeResponse: globalThis.Response;
+        try {
+          bridgeResponse = await fetch(`${baseUrl}/api/whatsapp/send`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(bridgeBody),
+          });
+        } catch (networkErr) {
+          console.error('sendAndAddToChat bridge network error:', networkErr, bridgeBody);
+          res.status(502).json({
+            error: 'No se pudo contactar el bridge de WhatsApp.',
+            code: 'BRIDGE_SEND_FAILED',
+          });
+          return;
+        }
 
-      if (!bridgeResponse.ok) {
-        const raw = await bridgeResponse.text();
-        console.error('sendAndAddToChat bridge error:', bridgeResponse.status, raw, bridgeBody);
-        const status = bridgeResponse.status >= 400 && bridgeResponse.status < 500 ? bridgeResponse.status : 502;
-        res.status(status).json({
-          error: bridgeFailureMessage(raw),
-          code: 'BRIDGE_SEND_FAILED',
-        });
-        return;
+        if (!bridgeResponse.ok) {
+          const raw = await bridgeResponse.text();
+          console.error('sendAndAddToChat bridge error:', bridgeResponse.status, raw, bridgeBody);
+          const status = bridgeResponse.status >= 400 && bridgeResponse.status < 500 ? bridgeResponse.status : 502;
+          res.status(status).json({
+            error: bridgeFailureMessage(raw),
+            code: 'BRIDGE_SEND_FAILED',
+          });
+          return;
+        }
       }
 
       const singleClient = matchedClients.length === 1 ? matchedClients[0] : null;
@@ -349,21 +390,38 @@ export const sendAndAddToChat = [
       if (singleClient) {
         const t = await sequelize.transaction();
         try {
-          const record = await recordConversationMessage({
+          let record = await recordConversationMessage({
             companyId,
             phone,
-            mensaje: outgoing,
+            mensaje: replies[0],
             from: 'bot',
             transaction: t,
           });
-          const clientMessage = await createInternalMessage({
+          let clientMessage = await createInternalMessage({
             companyId,
             clientId: singleClient.id,
-            content: outgoing,
+            content: replies[0],
             sender: 'user',
             senderId: req.user?.id,
             transaction: t,
           });
+          for (const text of replies.slice(1)) {
+            record = await recordConversationMessage({
+              companyId,
+              phone,
+              mensaje: text,
+              from: 'bot',
+              transaction: t,
+            });
+            clientMessage = await createInternalMessage({
+              companyId,
+              clientId: singleClient.id,
+              content: text,
+              sender: 'user',
+              senderId: req.user?.id,
+              transaction: t,
+            });
+          }
           await t.commit();
           if (decision.halt && decision.code === 'BOT_PAUSED') {
             await notifyConversationHelp(companyId, phone, singleClient);
@@ -377,12 +435,20 @@ export const sendAndAddToChat = [
           throw persistErr;
         }
       } else {
-        const record = await recordConversationMessage({
+        let record = await recordConversationMessage({
           companyId,
           phone,
-          mensaje: outgoing,
+          mensaje: replies[0],
           from: 'bot',
         });
+        for (const text of replies.slice(1)) {
+          record = await recordConversationMessage({
+            companyId,
+            phone,
+            mensaje: text,
+            from: 'bot',
+          });
+        }
         if (decision.halt && decision.code === 'BOT_PAUSED') {
           await notifyConversationHelp(companyId, phone, null);
         }

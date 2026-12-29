@@ -34,6 +34,7 @@ import { TripSeatAssignment } from './TripSeatAssignment';
 import { TripChangeLog } from './TripChangeLog';
 import { FAQ } from './FAQ';
 import { BotBehavior } from './BotBehavior';
+import { BotQuestionLog } from './BotQuestionLog';
 import { Conversations } from './Conversation';
 import { Notification } from './Notification';
 import { NotificationRecipient } from './NotificationRecipient';
@@ -96,6 +97,8 @@ Company.hasMany(FAQ, { foreignKey: 'companyId', as: 'faqs' });
 FAQ.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
 Company.hasMany(BotBehavior, { foreignKey: 'companyId', as: 'botBehaviors' });
 BotBehavior.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
+Company.hasMany(BotQuestionLog, { foreignKey: 'companyId', as: 'botQuestionLogs' });
+BotQuestionLog.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
 Company.hasMany(Product, { foreignKey: 'companyId', as: 'products' });
 Product.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
 Company.hasMany(Conversations, { foreignKey: 'companyId', as: 'conversations' });
@@ -416,6 +419,7 @@ export {
   ClientMessage,
   FAQ,
   BotBehavior,
+  BotQuestionLog,
   Conversations,
   Product,
   ProductCategory,

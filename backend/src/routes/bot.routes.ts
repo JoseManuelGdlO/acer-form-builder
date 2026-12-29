@@ -8,6 +8,7 @@ const router = Router();
 // Protected (tenant-scoped bot config)
 router.get('/sandbox', authenticate, botController.getSandboxChat);
 router.post('/sandbox', authenticate, botController.postSandboxChat);
+router.delete('/sandbox', authenticate, botController.deleteSandboxChat);
 router.get('/', authenticate, botController.getBotBehavior);
 
 // Protected route (write - admin only)

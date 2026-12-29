@@ -97,7 +97,7 @@ describe('reglas de turno', () => {
     );
   });
 
-  it('en saludo usa el greeting y en soporte canaliza', () => {
+  it('en el primer mensaje saluda, manda el menú y no pausa', () => {
     const hello = resolveTurnReply({
       lastUserText: 'hola',
       llmMensaje: 'Tenemos viajes a McAllen',
@@ -106,9 +106,37 @@ describe('reglas de turno', () => {
       handoffMessage: 'Te paso con una persona.',
       hasBotMessage: false,
       supportFaqs: [],
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
     });
     assert.equal(hello.mensaje, 'Hola, ¿en qué te ayudo?');
+    assert.match(hello.followUp ?? '', /qué viajes hay disponibles/);
     assert.equal(hello.handoff, false);
+
+    const firstProducts = resolveTurnReply({
+      lastUserText: 'qué productos tienes disponibles',
+      llmMensaje: 'Tenemos viajes a Mazatlán desde $2000',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'hablar con un asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: false,
+      supportFaqs: [],
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+    });
+    assert.equal(firstProducts.mensaje, 'Hola, ¿en qué te ayudo?');
+    assert.match(firstProducts.followUp ?? '', /qué viajes hay disponibles/);
+    assert.equal(firstProducts.handoff, false);
+
+    const later = resolveTurnReply({
+      lastUserText: 'qué productos tienes disponibles',
+      llmMensaje: 'Tenemos viajes a Mazatlán desde $2000',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'hablar con un asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+    });
+    assert.equal(later.mensaje, 'Tenemos viajes a Mazatlán desde $2000');
+    assert.equal(later.handoff, false);
 
     const support = resolveTurnReply({
       lastUserText: '¿Dónde está el camión?',
@@ -121,6 +149,116 @@ describe('reglas de turno', () => {
     });
     assert.equal(support.handoff, true);
     assert.equal(support.mensaje, 'Te paso con una persona.');
+
+    const firstAdvisor = resolveTurnReply({
+      lastUserText: 'quiero hablar con un asesor',
+      llmMensaje: 'Hola',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'hablar con un asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: false,
+      supportFaqs: [],
+    });
+    assert.equal(firstAdvisor.handoff, false);
+    assert.equal(firstAdvisor.mensaje, 'Hola, ¿en qué te ayudo?');
+    assert.match(firstAdvisor.followUp ?? '', /escríbelo de nuevo/);
+
+    const firstSupport = resolveTurnReply({
+      lastUserText: '¿cuánto me falta por pagar?',
+      llmMensaje: 'Hola',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: false,
+      supportFaqs: [],
+      supportPhrases: 'cuanto me falta por pagar\nme falta por pagar',
+    });
+    assert.equal(firstSupport.handoff, false);
+    assert.equal(firstSupport.mensaje, 'Hola, ¿en qué te ayudo?');
+    assert.match(firstSupport.followUp ?? '', /escríbelo de nuevo/);
+  });
+
+  it('canaliza soporte de un viaje ya comprado', () => {
+    const support = resolveTurnReply({
+      lastUserText: '¿cuánto me falta por pagar?',
+      llmMensaje: 'Viajes disponibles',
+      greeting: 'Hola',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+      supportPhrases: 'cuanto me falta por pagar\nme falta por pagar',
+    });
+    assert.equal(support.handoff, true);
+    assert.equal(support.outcome, 'handoff');
+    assert.equal(support.mensaje, 'Te paso con una persona.');
+  });
+
+  it('si no entiende ofrece asesor y no pausa', () => {
+    const unknown = resolveTurnReply({
+      lastUserText: 'cuál es el color del cielo en marte',
+      llmMensaje: '__UNKNOWN__',
+      greeting: 'Hola',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+      unknownMessage: 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?',
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+    });
+    assert.equal(unknown.handoff, false);
+    assert.equal(unknown.outcome, 'unknown');
+    assert.match(unknown.mensaje, /No reconozco esa pregunta/);
+    assert.match(unknown.mensaje, /qué viajes hay disponibles/);
+  });
+
+  it('si acepta el asesor después de la oferta, canaliza', () => {
+    const accept = resolveTurnReply({
+      lastUserText: 'sí',
+      llmMensaje: 'ok',
+      greeting: 'Hola',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+      lastBotText:
+        'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?\n\nPuedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+      unknownMessage: 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?',
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+    });
+    assert.equal(accept.handoff, true);
+    assert.equal(accept.outcome, 'handoff');
+
+    const afterMenu = resolveTurnReply({
+      lastUserText: 'sí',
+      llmMensaje: 'ok',
+      greeting: 'Hola',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+      lastBotText:
+        'Hola, ¿en qué te ayudo?\n\nPuedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+      unknownMessage: 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?',
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+    });
+    assert.equal(afterMenu.handoff, false);
+  });
+
+  it('una FAQ de compra no se trata como unknown', () => {
+    const purchase = resolveTurnReply({
+      lastUserText: 'cómo reservo un viaje',
+      llmMensaje: 'Para reservar elige el viaje y aparta tu lugar.',
+      greeting: 'Hola',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+      fallbackMessage: 'Lo siento, no entendí.',
+    });
+    assert.equal(purchase.handoff, false);
+    assert.equal(purchase.outcome, undefined);
+    assert.equal(purchase.mensaje, 'Para reservar elige el viaje y aparta tu lugar.');
   });
 
   it('el delay nunca es negativo y no pasa de 5 segundos', () => {

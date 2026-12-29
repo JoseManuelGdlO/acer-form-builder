@@ -1696,6 +1696,14 @@ class ApiClient {
     });
   }
 
+  async getQuestionLogs(view: 'suggestions' | 'history' = 'suggestions', token?: string | null) {
+    return this.request<any[]>(`/faqs/question-logs?view=${view}`, {
+      method: 'GET',
+      token: token ?? this.getToken(),
+      requireAuth: true,
+    });
+  }
+
   async getFAQ(id: string, token?: string | null) {
     return this.request<any>(`/faqs/${id}`, {
       method: 'GET',
@@ -1753,6 +1761,14 @@ class ApiClient {
       token: token ?? this.getToken(),
       requireAuth: true,
       body: JSON.stringify({ text }),
+    });
+  }
+
+  async resetSandboxChat(token?: string | null) {
+    return this.request<{ ok: boolean }>('/bot/sandbox', {
+      method: 'DELETE',
+      token: token ?? this.getToken(),
+      requireAuth: true,
     });
   }
 

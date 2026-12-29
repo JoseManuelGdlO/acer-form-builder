@@ -17,6 +17,7 @@ interface FAQFormModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   faq?: FAQ | null;
+  draftQuestion?: string;
   onSave: (question: string, answer: string, category?: string, isSupport?: boolean) => void;
   onUpdate?: (id: string, updates: Partial<FAQ>) => void;
 }
@@ -25,6 +26,7 @@ export const FAQFormModal = ({
   open,
   onOpenChange,
   faq,
+  draftQuestion,
   onSave,
   onUpdate,
 }: FAQFormModalProps) => {
@@ -43,13 +45,13 @@ export const FAQFormModal = ({
       setCategory(faq.category || '');
       setIsSupport(faq.isSupport === true);
     } else {
-      setQuestion('');
+      setQuestion(draftQuestion ?? '');
       setAnswer('');
       setCategory('');
       setIsSupport(false);
     }
     setErrors({});
-  }, [faq, open]);
+  }, [faq, open, draftQuestion]);
 
   const validate = () => {
     const newErrors: { question?: string; answer?: string } = {};
