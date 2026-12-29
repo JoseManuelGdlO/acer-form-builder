@@ -10,9 +10,11 @@ const DEFAULT_SUPPORT_PHRASES = [
   'donde esta el camion',
 ].join('\n');
 
+// Respuesta cuando el bot no reconoce la pregunta; ofrece asesor y el chat sigue abierto.
 const DEFAULT_UNKNOWN_MESSAGE =
   'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?';
 
+// Se concatena al mensaje anterior para recordar viajes, reserva o pedir asesor.
 const DEFAULT_HELP_HINT =
   'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.';
 

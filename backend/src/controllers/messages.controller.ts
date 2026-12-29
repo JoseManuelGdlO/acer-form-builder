@@ -274,7 +274,12 @@ export const sendAndAddToChat = [
                 outcome: turn.outcome,
               });
             } catch (error) {
-              console.error('No se pudo guardar la pregunta del bot:', error);
+              console.error('No se pudo guardar la pregunta del bot:', {
+                companyId,
+                phone: conversationPhone,
+                outcome: turn.outcome,
+                error,
+              });
             }
           }
         }

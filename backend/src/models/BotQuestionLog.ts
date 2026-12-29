@@ -43,22 +43,27 @@ BotQuestionLog.init(
       allowNull: false,
       references: { model: 'companies', key: 'id' },
       onDelete: 'CASCADE',
+      validate: { isUUID: 4 },
     },
     phone: {
       type: DataTypes.STRING(50),
       allowNull: false,
+      validate: { notEmpty: true, len: [1, 50] },
     },
     mensaje: {
       type: DataTypes.TEXT,
       allowNull: false,
+      validate: { notEmpty: true },
     },
     folded: {
       type: DataTypes.STRING(500),
       allowNull: false,
+      validate: { notEmpty: true, len: [1, 500] },
     },
     outcome: {
       type: DataTypes.STRING(16),
       allowNull: false,
+      validate: { isIn: [['unknown', 'handoff']] },
     },
   },
   {
