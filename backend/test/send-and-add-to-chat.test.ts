@@ -267,8 +267,8 @@ describe('POST /api/whatsapp/send body', () => {
       },
       res
     );
-    assert.match(String(sentBody().text), /No reconozco esa pregunta/);
-    assert.match(String(sentBody().text), /qué viajes hay disponibles/);
+    assert.equal(String(sentBody().text), 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?');
+    assert.equal(calls.length, 1);
   });
 
   it('si el soporte pregunta por el saldo, canaliza', async () => {

@@ -79,6 +79,7 @@ describe('reglas de turno', () => {
 
   it('reconoce un saludo solo', () => {
     assert.equal(isGreetingOnly('Buenos días'), true);
+    assert.equal(isGreetingOnly('Hola buenas tardes'), true);
     assert.equal(isGreetingOnly('hola, quiero un viaje'), false);
   });
 
@@ -138,6 +139,20 @@ describe('reglas de turno', () => {
     assert.equal(later.mensaje, 'Tenemos viajes a Mazatlán desde $2000');
     assert.equal(later.handoff, false);
 
+    const laterHello = resolveTurnReply({
+      lastUserText: 'Hola buenas tardes',
+      llmMensaje: 'Estos son los viajes disponibles',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'hablar con un asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      supportFaqs: [],
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+    });
+    assert.equal(laterHello.mensaje, 'Hola, ¿en qué te ayudo?');
+    assert.match(laterHello.followUp ?? '', /qué viajes hay disponibles/);
+    assert.equal(laterHello.handoff, false);
+
     const support = resolveTurnReply({
       lastUserText: '¿Dónde está el camión?',
       llmMensaje: 'Viajes disponibles',
@@ -176,6 +191,21 @@ describe('reglas de turno', () => {
     assert.equal(firstSupport.handoff, false);
     assert.equal(firstSupport.mensaje, 'Hola, ¿en qué te ayudo?');
     assert.match(firstSupport.followUp ?? '', /escríbelo de nuevo/);
+
+    const afterResume = resolveTurnReply({
+      lastUserText: 'hola',
+      llmMensaje: 'Tenemos viajes a McAllen',
+      greeting: 'Hola, ¿en qué te ayudo?',
+      advisorPhrases: 'asesor',
+      handoffMessage: 'Te paso con una persona.',
+      hasBotMessage: true,
+      lastBotText: 'El asistente automático vuelve a responder.',
+      supportFaqs: [],
+      helpHint: 'Puedes preguntarme qué viajes hay disponibles, cómo reservar, o pedir hablar con un asesor.',
+    });
+    assert.equal(afterResume.mensaje, 'Hola, ¿en qué te ayudo?');
+    assert.match(afterResume.followUp ?? '', /qué viajes hay disponibles/);
+    assert.equal(afterResume.handoff, false);
   });
 
   it('canaliza soporte de un viaje ya comprado', () => {
@@ -208,8 +238,8 @@ describe('reglas de turno', () => {
     });
     assert.equal(unknown.handoff, false);
     assert.equal(unknown.outcome, 'unknown');
-    assert.match(unknown.mensaje, /No reconozco esa pregunta/);
-    assert.match(unknown.mensaje, /qué viajes hay disponibles/);
+    assert.equal(unknown.mensaje, 'No reconozco esa pregunta. ¿Te gustaría hablar con un asesor?');
+    assert.equal(unknown.followUp, undefined);
   });
 
   it('si acepta el asesor después de la oferta, canaliza', () => {
