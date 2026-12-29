@@ -105,15 +105,21 @@ export function isUnknownReply(
   return false;
 }
 
-export function unknownTurnMessage(unknownMessage: string, helpHint: string): string {
-  const unknown = unknownMessage.trim() || DEFAULT_UNKNOWN_MESSAGE;
-  const hint = helpHint.trim() || DEFAULT_HELP_HINT;
-  return `${unknown}\n\n${hint}`;
-}
-
 export function isGreetingOnly(text: string): boolean {
-  const folded = fold(text).replace(/[!¡?¿.,;:]/g, '').trim();
-  return GREETING_ONLY.has(folded);
+  let folded = fold(text).replace(/[!¡?¿.,;:]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!folded) return false;
+  const phrases = [...GREETING_ONLY].sort((a, b) => b.length - a.length);
+  let previous = '';
+  while (folded && folded !== previous) {
+    previous = folded;
+    for (const phrase of phrases) {
+      const pattern = new RegExp(`(?:^|\\s)${phrase}(?:\\s|$)`);
+      if (!pattern.test(folded)) continue;
+      folded = folded.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
+      break;
+    }
+  }
+  return folded === '';
 }
 
 /** shortcut: coincidencia por texto de la pregunta, pasar a similitud si hay falsos positivos. */
@@ -217,12 +223,17 @@ export function resolveTurnReply(input: {
     asksForAdvisor(input.lastUserText, input.advisorPhrases) ||
     asksForSupport(input.lastUserText, input.supportPhrases ?? DEFAULT_SUPPORT_PHRASES) ||
     matchesSupportFaq(input.lastUserText, input.supportFaqs);
-  if (!input.hasBotMessage) {
+  const lastBot = (input.lastBotText ?? '').trim();
+  const restarted = lastBot === RESUME_NOTICE || lastBot === HANDOFF_NOTICE || lastBot === handoffMessage;
+  if (!input.hasBotMessage || restarted) {
     const greeting = input.greeting.trim() || input.llmMensaje;
     const followUp = wantsHuman
       ? 'Si quieres hablar con un asesor o necesitas soporte, escríbelo de nuevo.'
       : helpHint;
     return { mensaje: greeting, followUp, handoff: false };
+  }
+  if (isGreetingOnly(input.lastUserText)) {
+    return { mensaje: input.greeting.trim() || input.llmMensaje, followUp: helpHint, handoff: false };
   }
   if (wantsHuman) {
     return { mensaje: handoffMessage, handoff: true, outcome: 'handoff' };
@@ -235,7 +246,7 @@ export function resolveTurnReply(input: {
   }
   if (isUnknownReply(input.llmMensaje, input.fallbackMessage ?? '', unknownMessage)) {
     return {
-      mensaje: unknownTurnMessage(unknownMessage, helpHint),
+      mensaje: unknownMessage,
       handoff: false,
       outcome: 'unknown',
     };
