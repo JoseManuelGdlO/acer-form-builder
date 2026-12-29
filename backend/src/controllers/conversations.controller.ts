@@ -5,6 +5,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { hasPermission, canAccessClientRecord } from '../authorization/policies';
 import { createCompanyNotification } from './notifications.controller';
 import {
+  countUserMessages,
   recordConversationMessage,
   setConversationPaused,
 } from '../services/conversationsPersistence.service';
@@ -302,6 +303,10 @@ const bajaLogicaConv = [
 
       const { baja_logica } = req.body as { baja_logica: boolean; notify?: boolean };
       const phone = req.params.phone;
+      if (baja_logica && (await countUserMessages(companyId, phone)) <= 1) {
+        res.json({ updated: 0, phone, baja_logica: false, notified: false });
+        return;
+      }
       const updated = await setConversationPaused(companyId, phone, baja_logica);
       if (updated === 0) {
         res.status(404).json({ error: 'Conversation not found' });

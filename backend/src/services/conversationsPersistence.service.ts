@@ -41,6 +41,11 @@ export async function phoneConversationState(
   };
 }
 
+export async function countUserMessages(companyId: string, phone: string): Promise<number> {
+  const rows = await rowsForPhone(companyId, phone);
+  return rows.filter((row) => row.from === 'usuario').length;
+}
+
 export async function setConversationPaused(
   companyId: string,
   phone: string,

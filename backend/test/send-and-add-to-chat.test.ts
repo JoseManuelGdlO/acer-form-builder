@@ -121,12 +121,11 @@ describe('POST /api/whatsapp/send body', () => {
     };
   }
 
-  function sentBody(): Record<string, unknown> {
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, 'http://asistente.test/api/whatsapp/send');
-    const headers = calls[0].init.headers as Record<string, string>;
+  function sentBody(index = 0): Record<string, unknown> {
+    assert.equal(calls[index].url, 'http://asistente.test/api/whatsapp/send');
+    const headers = calls[index].init.headers as Record<string, string>;
     assert.equal(headers.Authorization, 'Bearer bridge-token');
-    return JSON.parse(String(calls[0].init.body)) as Record<string, unknown>;
+    return JSON.parse(String(calls[index].init.body)) as Record<string, unknown>;
   }
 
   it('reenvía un messageId de playground tal cual y toma el 200 como éxito', async () => {
@@ -232,7 +231,9 @@ describe('POST /api/whatsapp/send body', () => {
     const first = createRes();
     await invoke({ phone: PHONE, mensaje: TEXT }, first);
     assert.equal(first.statusCode, 201);
-    assert.equal(sentBody().text, 'Hola, ¿en qué te ayudo?');
+    assert.equal(calls.length, 2);
+    assert.equal(sentBody(0).text, 'Hola, ¿en qué te ayudo?');
+    assert.match(String(sentBody(1).text), /qué viajes hay disponibles/);
   });
 
   it('en modo de prueba solo envía a los teléfonos de la lista', async () => {
@@ -285,18 +286,46 @@ describe('POST /api/whatsapp/send body', () => {
 
   it('si es el primer mensaje, manda el saludo aunque pregunte otra cosa', async () => {
     mock.method(Conversations, 'findAll', async () => [
-      { id: 3, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'quiero un viaje a Mazatlán' },
+      { id: 3, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'qué productos tienes disponibles' },
     ]);
     stubFetch(200, { ok: true });
     const res = createRes();
     await invoke({ phone: PHONE, mensaje: 'Tenemos viajes disponibles' }, res);
-    assert.equal(sentBody().text, 'Hola, ¿en qué te ayudo?');
+    assert.equal(calls.length, 2);
+    assert.equal(sentBody(0).text, 'Hola, ¿en qué te ayudo?');
+    assert.match(String(sentBody(1).text), /qué viajes hay disponibles/);
     assert.equal(res.statusCode, 201);
   });
 
-  it('si pide asesor, pausa y manda el mensaje de canalización', async () => {
+  it('si el primer mensaje pide asesor, saluda y no pausa', async () => {
     mock.method(Conversations, 'findAll', async () => [
       { id: 4, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'quiero hablar con un asesor' },
+    ]);
+    stubFetch(200, { ok: true });
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: TEXT }, res);
+    assert.equal(calls.length, 2);
+    assert.equal(sentBody(0).text, 'Hola, ¿en qué te ayudo?');
+    assert.match(String(sentBody(1).text), /escríbelo de nuevo/);
+    assert.equal(res.statusCode, 201);
+  });
+
+  it('en el segundo mensaje, productos no pausa y manda la respuesta del flujo', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 9, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'qué productos tienes disponibles' },
+      { id: 8, phone: PHONE, from: 'bot', baja_logica: false, mensaje: 'Hola, ¿en qué te ayudo?' },
+    ]);
+    stubFetch(200, { ok: true });
+    const res = createRes();
+    await invoke({ phone: PHONE, mensaje: 'Tenemos Mazatlán y Europa.' }, res);
+    assert.equal(sentBody().text, 'Tenemos Mazatlán y Europa.');
+    assert.equal(res.statusCode, 201);
+  });
+
+  it('si pide asesor después del saludo, pausa y manda el mensaje de canalización', async () => {
+    mock.method(Conversations, 'findAll', async () => [
+      { id: 7, phone: PHONE, from: 'usuario', baja_logica: false, mensaje: 'quiero hablar con un asesor' },
+      { id: 6, phone: PHONE, from: 'bot', baja_logica: false, mensaje: 'Hola, ¿en qué te ayudo?' },
     ]);
     stubFetch(200, { ok: true });
     const res = createRes();
@@ -306,9 +335,10 @@ describe('POST /api/whatsapp/send body', () => {
     assert.equal((res.body as { code?: string }).code, 'BOT_PAUSED');
   });
 
-  it('en la caja de arena, si pide asesor, pausa y avisa al equipo', async () => {
+  it('en la caja de arena, si pide asesor después del saludo, pausa y avisa al equipo', async () => {
     mock.method(Conversations, 'findAll', async () => [
-      { id: 5, phone: '0000000099', from: 'usuario', baja_logica: false, mensaje: 'quiero hablar con un asesor' },
+      { id: 8, phone: '0000000099', from: 'usuario', baja_logica: false, mensaje: 'quiero hablar con un asesor' },
+      { id: 5, phone: '0000000099', from: 'bot', baja_logica: false, mensaje: 'Hola, ¿en qué te ayudo?' },
     ]);
     global.fetch = async () => {
       throw new Error('no debía llamar al bridge');

@@ -1,11 +1,12 @@
 import { Response } from 'express';
 import { body, validationResult } from 'express-validator';
-import { BotBehavior, Conversations } from '../models';
+import { BotBehavior, Conversations, FAQ } from '../models';
 import { AuthRequest } from '../middleware/auth.middleware';
 import sequelizePg, { sequelizeN8nPg } from '../config/database-pg';
 import {
   phoneConversationState,
   recordConversationMessage,
+  setConversationPaused,
 } from '../services/conversationsPersistence.service';
 import {
   SANDBOX_PHONE,
@@ -19,6 +20,7 @@ import {
   DEFAULT_SUPPORT_PHRASES,
   DEFAULT_UNKNOWN_MESSAGE,
   HANDOFF_NOTICE,
+  resolveTurnReply,
 } from '../services/botReplyPolicy';
 
 /** Respuesta estable con camelCase; los tres campos de contacto siempre van en el JSON. */
@@ -191,11 +193,31 @@ export const getSandboxChat = async (req: AuthRequest, res: Response): Promise<v
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
-  const rows = await Conversations.findAll({
+  let rows = await Conversations.findAll({
     where: { companyId, phone: SANDBOX_PHONE },
     order: [['id', 'ASC']],
     limit: 80,
   });
+  const firstUser = rows.findIndex((row) => row.from === 'usuario');
+  if (firstUser >= 0) {
+    const secondUser = rows.findIndex((row, index) => index > firstUser && row.from === 'usuario');
+    const end = secondUser === -1 ? rows.length : secondUser;
+    const firstTurnBots = rows.filter((row, index) => index > firstUser && index < end && row.from === 'bot');
+    const stillFirstTurn = secondUser === -1;
+    if (firstTurnBots.length > 2 || (stillFirstTurn && rows.some((row) => row.baja_logica))) {
+      if (firstTurnBots.length > 2) {
+        await Conversations.destroy({ where: { id: firstTurnBots.slice(2).map((row) => row.id) } });
+      }
+      if (stillFirstTurn && rows.some((row) => row.baja_logica)) {
+        await setConversationPaused(companyId, SANDBOX_PHONE, false);
+      }
+      rows = await Conversations.findAll({
+        where: { companyId, phone: SANDBOX_PHONE },
+        order: [['id', 'ASC']],
+        limit: 80,
+      });
+    }
+  }
   res.json(rows);
 };
 
@@ -249,9 +271,76 @@ export const postSandboxChat = [
       return;
     }
 
+    if (!state.hasBotMessage) {
+      await rewriteSandboxFirstTurn(companyId, text);
+    }
+
     res.status(202).json({ ok: true });
   },
 ];
+
+async function rewriteSandboxFirstTurn(companyId: string, userText: string) {
+  const bot = await BotBehavior.findOne({ where: { companyId } });
+  const supportFaqs = await FAQ.findAll({
+    where: { companyId, isActive: true, isSupport: true },
+    attributes: ['question', 'isSupport', 'isActive'],
+  });
+  const turn = resolveTurnReply({
+    lastUserText: userText,
+    llmMensaje: bot?.greeting ?? '',
+    greeting: bot?.greeting ?? '',
+    advisorPhrases: bot?.advisorPhrases ?? '',
+    handoffMessage: bot?.handoffMessage ?? HANDOFF_NOTICE,
+    hasBotMessage: false,
+    supportPhrases: bot?.supportPhrases ?? '',
+    unknownMessage: bot?.unknownMessage ?? '',
+    helpHint: bot?.helpHint ?? '',
+    supportFaqs: supportFaqs.map((faq) => ({
+      question: faq.question,
+      isSupport: faq.isSupport,
+      isActive: faq.isActive,
+    })),
+  });
+  // shortcut: n8n puede escribir el saludo después de devolver el webhook; GET /sandbox borra el duplicado si llega tarde.
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let bots = await Conversations.findAll({
+    where: { companyId, phone: SANDBOX_PHONE, from: 'bot' },
+    order: [['id', 'ASC']],
+  });
+  for (let i = 0; i < 20 && bots.length === 0; i++) {
+    await sleep(200);
+    bots = await Conversations.findAll({
+      where: { companyId, phone: SANDBOX_PHONE, from: 'bot' },
+      order: [['id', 'ASC']],
+    });
+  }
+  const followUp = turn.followUp?.trim() ?? '';
+  if (bots[0]) {
+    if (bots[0].mensaje !== turn.mensaje) await bots[0].update({ mensaje: turn.mensaje });
+  } else {
+    await recordConversationMessage({
+      companyId,
+      phone: SANDBOX_PHONE,
+      mensaje: turn.mensaje,
+      from: 'bot',
+    });
+  }
+  if (followUp) {
+    if (bots[1]) {
+      if (bots[1].mensaje !== followUp) await bots[1].update({ mensaje: followUp });
+    } else {
+      await recordConversationMessage({
+        companyId,
+        phone: SANDBOX_PHONE,
+        mensaje: followUp,
+        from: 'bot',
+      });
+    }
+  }
+  const extraIds = bots.slice(followUp ? 2 : 1).map((row) => row.id);
+  if (extraIds.length) await Conversations.destroy({ where: { id: extraIds } });
+  await setConversationPaused(companyId, SANDBOX_PHONE, false);
+}
 
 export const deleteSandboxChat = async (req: AuthRequest, res: Response): Promise<void> => {
   const companyId = req.user?.companyId;

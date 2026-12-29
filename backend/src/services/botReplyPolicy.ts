@@ -84,14 +84,11 @@ export function acceptsAdvisorOffer(text: string, advisorPhrases = DEFAULT_ADVIS
   return ACCEPT_OFFER.has(folded);
 }
 
-export function offeredAdvisor(lastBotText: string, unknownMessage: string, helpHint: string): boolean {
+export function offeredAdvisor(lastBotText: string, unknownMessage: string): boolean {
   const folded = fold(lastBotText);
   if (!folded) return false;
   const unknown = fold(unknownMessage || DEFAULT_UNKNOWN_MESSAGE);
-  const hint = fold(helpHint || DEFAULT_HELP_HINT);
-  if (unknown && folded.includes(unknown)) return true;
-  if (hint && folded.includes(hint)) return true;
-  return folded.includes('asesor');
+  return Boolean(unknown && folded.includes(unknown));
 }
 
 export function isUnknownReply(
@@ -212,23 +209,26 @@ export function resolveTurnReply(input: {
   helpHint?: string;
   lastBotText?: string;
   fallbackMessage?: string;
-}): { mensaje: string; handoff: boolean; outcome?: 'unknown' | 'handoff' } {
+}): { mensaje: string; followUp?: string; handoff: boolean; outcome?: 'unknown' | 'handoff' } {
   const handoffMessage = input.handoffMessage.trim() || HANDOFF_NOTICE;
   const unknownMessage = (input.unknownMessage ?? '').trim() || DEFAULT_UNKNOWN_MESSAGE;
   const helpHint = (input.helpHint ?? '').trim() || DEFAULT_HELP_HINT;
-  if (
+  const wantsHuman =
     asksForAdvisor(input.lastUserText, input.advisorPhrases) ||
     asksForSupport(input.lastUserText, input.supportPhrases ?? DEFAULT_SUPPORT_PHRASES) ||
-    matchesSupportFaq(input.lastUserText, input.supportFaqs)
-  ) {
-    return { mensaje: handoffMessage, handoff: true, outcome: 'handoff' };
-  }
+    matchesSupportFaq(input.lastUserText, input.supportFaqs);
   if (!input.hasBotMessage) {
     const greeting = input.greeting.trim() || input.llmMensaje;
-    return { mensaje: greeting, handoff: false };
+    const followUp = wantsHuman
+      ? 'Si quieres hablar con un asesor o necesitas soporte, escríbelo de nuevo.'
+      : helpHint;
+    return { mensaje: greeting, followUp, handoff: false };
+  }
+  if (wantsHuman) {
+    return { mensaje: handoffMessage, handoff: true, outcome: 'handoff' };
   }
   if (
-    offeredAdvisor(input.lastBotText ?? '', unknownMessage, helpHint) &&
+    offeredAdvisor(input.lastBotText ?? '', unknownMessage) &&
     acceptsAdvisorOffer(input.lastUserText, input.advisorPhrases)
   ) {
     return { mensaje: handoffMessage, handoff: true, outcome: 'handoff' };

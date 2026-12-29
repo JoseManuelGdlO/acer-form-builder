@@ -16,10 +16,19 @@ type Row = {
 function botAnswered(server: Row[], mensaje: string): boolean {
   let userAt = -1;
   let botAt = -1;
+  let botsAfterFirstUser = 0;
+  let seenUser = false;
   server.forEach((row, index) => {
     if (row.from === 'usuario' && row.mensaje === mensaje) userAt = index;
-    if (row.from === 'bot') botAt = index;
+    if (row.from === 'usuario') seenUser = true;
+    if (row.from === 'bot') {
+      botAt = index;
+      if (seenUser) botsAfterFirstUser += 1;
+    }
   });
+  if (server.filter((row) => row.from === 'usuario').length === 1) {
+    return userAt >= 0 && botsAfterFirstUser >= 2;
+  }
   return userAt >= 0 && botAt > userAt;
 }
 
